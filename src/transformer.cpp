@@ -10,6 +10,7 @@
 #include "w8a16_matmul.cuh"
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
 
@@ -408,6 +409,17 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     }
     const PagedKVCacheView &kv0 = views[0];
 
+    bool contiguous_block_tables = true;
+    const auto base_bt = reinterpret_cast<std::uintptr_t>(kv0.block_table);
+    const size_t bt_stride_bytes = static_cast<size_t>(kv0.max_num_blocks) * sizeof(int);
+    for (int r = 1; r < batch; ++r) {
+        if (reinterpret_cast<std::uintptr_t>(views[r].block_table) !=
+            base_bt + static_cast<size_t>(r) * bt_stride_bytes) {
+            contiguous_block_tables = false;
+            break;
+        }
+    }
+
     // decode 取址与 split 开关与 forwardPaged 同一来源；非法取值显式失败。
     const auto mode_result = resolvePagedAttentionMode();
     if (mode_result.isErr()) {
@@ -445,6 +457,13 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
         ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, batch, d_rope_positions, config_.num_heads,
         config_.num_kv_heads, config_.head_dim, stream);
 
+    if (contiguous_block_tables) {
+        kernels::paged_scatter_blocks_kv_batch_dev(
+            ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer, kv0.block_table, batch,
+            kv0.max_num_blocks, d_rope_positions, kv0.block_size, kv_dim, kv0.max_num_blocks,
+            stream);
+    }
+
     for (int r = 0; r < batch; ++r) {
         const PagedKVCacheView &kv = views[r];
         const half             *q_row = ws_->q_buf + static_cast<size_t>(r) * q_dim;
@@ -452,9 +471,11 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
         half                   *v_row = ws_->v_buf + static_cast<size_t>(r) * kv_dim;
         half                   *attn_row = ws_->attn_buf + static_cast<size_t>(r) * hidden_dim;
 
-        kernels::paged_scatter_blocks_kv_dev(k_row, k_pool_layer, v_row, v_pool_layer,
-                                             kv.block_table, 1, d_rope_positions + r,
-                                             kv.block_size, kv_dim, kv.max_num_blocks, stream);
+        if (!contiguous_block_tables) {
+            kernels::paged_scatter_blocks_kv_dev(k_row, k_pool_layer, v_row, v_pool_layer,
+                                                 kv.block_table, 1, d_rope_positions + r,
+                                                 kv.block_size, kv_dim, kv.max_num_blocks, stream);
+        }
         if (use_direct) {
             if (use_split) {
                 kernels::attention_decode_paged_splitkv(

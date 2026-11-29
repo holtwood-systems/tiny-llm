@@ -1684,6 +1684,42 @@ TEST(PagedKvTest, PagedScatterKVMatchesSeparateKernels) {
     }
 }
 
+TEST(PagedKvTest, PagedScatterKVBatchMatchesRowwiseKernels) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    const int batch=4, block_size=16, chunk_dim=128, table_stride=4, pool_blocks=8;
+    const int n=batch*chunk_dim, pool_n=pool_blocks*block_size*chunk_dim;
+    std::vector<int> tables(batch*table_stride,0);
+    for(int r=0;r<batch;r++){
+        tables[r*table_stride+0]=(r*2)%pool_blocks;
+        tables[r*table_stride+1]=(r*2+3)%pool_blocks;
+    }
+    const std::vector<int> positions={0,1,15,17};
+    const auto src_k=randomFp16(n,31),src_v=randomFp16(n,37);
+    DeviceBuffer<half> dk(n),dv(n),refk(pool_n),refv(pool_n),fusk(pool_n),fusv(pool_n);
+    DeviceBuffer<int> dt(tables.size()),dp(positions.size());
+    dk.copyFromHost(src_k.data(),n);dv.copyFromHost(src_v.data(),n);
+    dt.copyFromHost(tables.data(),tables.size());dp.copyFromHost(positions.data(),positions.size());
+    cudaMemset(refk.data(),0,pool_n*sizeof(half));cudaMemset(refv.data(),0,pool_n*sizeof(half));
+    cudaMemset(fusk.data(),0,pool_n*sizeof(half));cudaMemset(fusv.data(),0,pool_n*sizeof(half));
+    for(int r=0;r<batch;r++){
+        kernels::paged_scatter_blocks_kv_dev(dk.data()+r*chunk_dim,refk.data(),dv.data()+r*chunk_dim,
+                                             refv.data(),dt.data()+r*table_stride,1,dp.data()+r,
+                                             block_size,chunk_dim,pool_blocks);
+    }
+    kernels::paged_scatter_blocks_kv_batch_dev(dk.data(),fusk.data(),dv.data(),fusv.data(),dt.data(),
+                                               batch,table_stride,dp.data(),block_size,chunk_dim,
+                                               pool_blocks);
+    cudaDeviceSynchronize();
+    std::vector<half> ark(pool_n),afk(pool_n),arv(pool_n),afv(pool_n);
+    refk.copyToHost(ark.data(),pool_n);fusk.copyToHost(afk.data(),pool_n);
+    refv.copyToHost(arv.data(),pool_n);fusv.copyToHost(afv.data(),pool_n);
+    cudaDeviceSynchronize();
+    for(int i=0;i<pool_n;i++){
+        EXPECT_EQ(__half2float(ark[i]),__half2float(afk[i]))<<"k "<<i;
+        EXPECT_EQ(__half2float(arv[i]),__half2float(afv[i]))<<"v "<<i;
+    }
+}
+
 TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     const int block_size=16, chunk_dim=128, visible_tokens=17, pool_blocks=8;

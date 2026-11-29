@@ -257,6 +257,12 @@ At the same `num_splits`, `direct` is **bitwise-identical** to `legacy` at
 kernel, layer, and C-ABI levels (`tests/test_paged_direct.cpp`,
 `tests/test_paged_dispatch.cpp`, `tests/test_ffi_paged_dispatch.cpp`).
 
+For batch decode, `forwardPagedBatch` also detects the FFI fast-path layout in
+which row block tables are contiguous with stride `max_num_blocks`. In that case
+one `paged_scatter_blocks_kv_batch_dev` launch writes the current token for all
+rows; non-contiguous views keep the row-wise fused scatter fallback. This is an
+addressing/launch-boundary optimization only and does not change pool layout.
+
 Split-KV decode (`TLLM_ATTN_SPLITKV = 2..32`) partitions the visible window
 across blocks and combines partials. When the variable is unset, the default
 is 8 for `direct`/`auto` and 1 for explicit `legacy`, so setting
