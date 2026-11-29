@@ -6,7 +6,7 @@ RTX 4090 sm_89，CUDA 12.8，Release。对象是 FP16 transposed LM head batch d
 
 ## 正确性
 
-prototype 输出 bitwise bad=0；生产新增 M=4 batch rows 与逐行 M=1 bitwise 测试通过；RTX 4090 全量 ctest 280/280 passed。
+prototype 输出 bitwise bad=0；生产新增 M=4 batch rows 与逐行 M=1 bitwise 测试通过；RTX 4090 全量 ctest 280/280 passed；targeted memcheck 0 errors，racecheck 0 hazards / 0 warnings。
 
 ## Kernel 证据
 

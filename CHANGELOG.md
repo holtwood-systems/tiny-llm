@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：补充 FP16 small-M LM head targeted compute-sanitizer：memcheck 0 errors，racecheck 0 hazards / 0 warnings。
 - 2026-11-29：FP16 transposed matmul 在 M∈{2,4,8} 时改用 small-M 行融合 kernel，LM head 权重读取不再随 batch 行重复；RTX 4090 M=8,K=896 kernel 口径 N=32768 为 3.317×、N=65536 为 8.679×，bitwise 对齐，未测真实模型端到端 TPOT。
 - 2026-11-29：审计共享输入 small-M 融合向 M=1 扩展：bitwise 可保持，但冷权重 CUDA Graph 组合链正/反序测量收益不稳定且单轮可低于 1.0，故不启用；M=1 仍走原逐投影 transposed GEMV。
 - 2026-11-29：补充共享输入 small-M 融合 targeted compute-sanitizer：memcheck 0 errors，racecheck 0 hazards / 0 warnings。

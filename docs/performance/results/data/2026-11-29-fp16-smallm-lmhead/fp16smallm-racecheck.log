@@ -1,0 +1,13 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows
+[       OK ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows (810 ms)
+[----------] 1 test from W8A16MatMulTest (810 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (810 ms total)
+[  PASSED  ] 1 test.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
