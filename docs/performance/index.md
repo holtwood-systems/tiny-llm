@@ -87,6 +87,16 @@ split>1 改变 fp32 归约顺序，只承诺在 split-KV oracle 容差内一致�
 [2026-11-29-rtx4090-dpa](results/2026-11-29-rtx4090-dpa.md) 与
 [2026-11-29-rtx4090-direct-splitkv8-defaults](results/2026-11-29-rtx4090-direct-splitkv8-defaults.md)。
 
+## 真实 GGUF FFI batch decode matrix（2026-11-29，RTX 4090）
+
+真实 Qwen2.5-0.5B-Instruct Q4_K_M、B=8、prompt=448、100 decode step 的 FFI
+口径下，默认 batch decode + CUDA Graph 为 **3.459825 ms/step**，row-wise +
+graph 为 **13.110602 ms/step**（step 时间比 **3.789×**）。该口径不是 serving
+吞吐承诺，但补齐了此前只有合成 GGUF 的集成证据。同一 matrix 还捕获并复核了
+scalar FFI decode graph 块表增长漏读 bug；修复后 `row_graph` 与 `row_eager`
+checksum 一致。见
+[2026-11-29-rtx4090-realmodel-ffi-batch](results/2026-11-29-rtx4090-realmodel-ffi-batch.md)。
+
 ## 章节
 
 - [基准测试](./benchmarks) - 基准测试方法与计划

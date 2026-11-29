@@ -253,6 +253,15 @@ case-insensitive; unparsable values fail loudly):
   the block table and skips both gathers. Visible length travels as a device
   `int`, so the launch path stays CUDA-Graph-capturable.
 
+For scalar FFI decode graphs, `visible_blocks` is the fixed pool capacity
+(`max_num_blocks`), not the current per-call block count: `visible_blocks`
+is frozen into the attention kernel as a bounds-only `table_len`, while the
+device decode length controls the actual visible window. Scalar and batch
+decode graphs also record the raw `TLLM_PAGED_ATTENTION` /
+`TLLM_ATTN_SPLITKV` strings at capture time; if either changes, the old
+graph is destroyed and recaptured instead of replaying stale launch
+parameters.
+
 At the same `num_splits`, `direct` is **bitwise-identical** to `legacy` at
 kernel, layer, and C-ABI levels (`tests/test_paged_direct.cpp`,
 `tests/test_paged_dispatch.cpp`, `tests/test_ffi_paged_dispatch.cpp`).

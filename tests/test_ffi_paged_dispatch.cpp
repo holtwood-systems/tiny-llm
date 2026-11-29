@@ -464,6 +464,34 @@ TEST_F(FfiPagedDispatchTest, DirectAutoAndSplitKvMatchLegacyThroughCAbi) {
     }
 }
 
+// scalar FFI decode graph 不能因为 visible_blocks 固化而截断后续增长的块表。
+// prefill 48 token 后首个 decode 需要 4 块，第 17 步起需要第 5 块；graph
+// 与 eager 使用同一 direct+splitkv=1 dispatch，token 与完整概率分布都应逐位一致。
+TEST_F(FfiPagedDispatchTest, ScalarDecodeGraphMatchesEagerAcrossBlockGrowth) {
+    EnvGuard graphs("TLLM_FFI_CUDA_GRAPHS"), batch("TLLM_BATCH_DECODE"),
+        paged("TLLM_PAGED_ATTENTION"), splitkv("TLLM_ATTN_SPLITKV");
+    batch.set("0");
+    paged.set("direct");
+    splitkv.set("1");
+
+    // ffi_graphs_enabled 在 tinyllm_load 时确定；必须在 load 前设置 env，
+    // 否则名义上的 eager 对照仍会走 graph。
+    graphs.set("0");
+    auto he = loadPaged(model_path_.c_str());
+    ASSERT_NE(he, nullptr);
+    const SeqOut eager = runPagedSeq(he.get(), kVocab);
+    ASSERT_EQ(eager.tokens.size(), static_cast<size_t>(kDecodeSteps + 1));
+
+    graphs.unset(); // 默认开启 scalar FFI decode graph
+    auto hg = loadPaged(model_path_.c_str());
+    ASSERT_NE(hg, nullptr);
+    const SeqOut graphed = runPagedSeq(hg.get(), kVocab);
+    ASSERT_EQ(graphed.tokens.size(), static_cast<size_t>(kDecodeSteps + 1));
+
+    EXPECT_EQ(graphed.tokens, eager.tokens);
+    EXPECT_TRUE(probsNear(graphed, eager, 0.0f));
+}
+
 // 策略 2（max_num_blocks == 0，连续 KV）不受 decode dispatch 开关影响。
 TEST_F(FfiPagedDispatchTest, StrategyTwoIgnoresAttentionSwitch) {
     EnvGuard      paged("TLLM_PAGED_ATTENTION");
@@ -565,6 +593,23 @@ TEST_F(FfiPagedDispatchTest, InvalidSplitKvEnvFailsCleanly) {
     int good_next = -1;
     EXPECT_EQ(decodeStep(h.get(), kFeedToken, nb, kPromptLen, &good_next, nullptr, 0), 0)
         << "handle must stay usable after env restored";
+    EXPECT_EQ(seq_status[0], TLLM_SEQ_OK);
+
+    // 上一次合法 decode 已完成 direct execute + capture。再次注入非法值时，
+    // graph replay 不得绕过每次调用解析 dispatch env 的契约而继续产出。
+    splitkv.set("garbage");
+    int bad_next_after_capture = -1;
+    EXPECT_EQ(decodeStep(h.get(), kFeedToken, nb, kPromptLen + 1, &bad_next_after_capture, nullptr,
+                         0),
+              0);
+    EXPECT_EQ(seq_status[0], TLLM_SEQ_ERR)
+        << "captured graph must not bypass invalid TLLM_ATTN_SPLITKV";
+
+    splitkv.unset();
+    int good_next_after_capture = -1;
+    EXPECT_EQ(decodeStep(h.get(), kFeedToken, nb, kPromptLen + 1, &good_next_after_capture, nullptr,
+                         0),
+              0);
     EXPECT_EQ(seq_status[0], TLLM_SEQ_OK);
     EXPECT_EQ(tinyllm_free_sequence(h.get(), 0), 0);
 }
@@ -917,4 +962,72 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeGraphBucketsMatchScalar) {
     const auto batched = run();
 
     EXPECT_EQ(batched, scalar);
+}
+
+// batch graph 同样不得绕过运行中修改的 attention dispatch env。首个合法
+// B=4 decode 会完成 direct execute + capture；之后注入非法 splitkv 时，
+// 本批序列必须失败，恢复合法值后同一位置可重试成功。
+TEST_F(FfiPagedDispatchTest, BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv) {
+    EnvGuard batch("TLLM_BATCH_DECODE"), splitkv("TLLM_ATTN_SPLITKV"),
+        paged("TLLM_PAGED_ATTENTION");
+    batch.set("1");
+    paged.set("direct");
+    auto h = loadPaged(model_path_.c_str());
+    ASSERT_NE(h, nullptr);
+
+    constexpr int kSeqs = 4;
+    const int seq_blocks[kSeqs][5] = {{3, 17, 9, 31, 22},
+                                      {6, 28, 14, 30, 1},
+                                      {11, 25, 4, 20, 19},
+                                      {24, 8, 26, 13, 27}};
+    for (int s = 0; s < kSeqs; ++s) {
+        ASSERT_EQ(tinyllm_allocate_sequence(h.get(), s, 96), 0);
+        int              sid[] = {s}, lens[] = {kPromptLen}, nx = -1;
+        unsigned char    pre[] = {1};
+        const auto       prompt = promptTokens();
+        const auto       pos0 = promptPositions();
+        int              nb = 3;
+        ASSERT_EQ(tinyllm_step(h.get(), sid, prompt.data(), pos0.data(), lens, seq_blocks[s], &nb,
+                               pre, 1, &nx, nullptr, 0, seq_status),
+                  0);
+        ASSERT_EQ(seq_status[0], TLLM_SEQ_OK) << "prefill seq " << s;
+    }
+
+    auto decode_batch = [&](int step, int *next, int *statuses) {
+        int              sids[kSeqs], toks[kSeqs], pos[kSeqs], lens[kSeqs], nbs[kSeqs];
+        unsigned char    dec[kSeqs];
+        std::vector<int> flat;
+        for (int s = 0; s < kSeqs; ++s) {
+            sids[s] = s;
+            toks[s] = kFeedToken;
+            pos[s] = kPromptLen + step;
+            lens[s] = 1;
+            dec[s] = 0;
+            nbs[s] = 4;
+            for (int b = 0; b < nbs[s]; ++b) flat.push_back(seq_blocks[s][b]);
+            next[s] = -1;
+        }
+        const int rc = tinyllm_step(h.get(), sids, toks, pos, lens, flat.data(), nbs, dec, kSeqs,
+                                    next, nullptr, 0, seq_status);
+        for (int s = 0; s < kSeqs; ++s) statuses[s] = seq_status[s];
+        return rc;
+    };
+
+    int next[kSeqs], statuses[kSeqs];
+    ASSERT_EQ(decode_batch(0, next, statuses), 0);
+    for (int s = 0; s < kSeqs; ++s) ASSERT_EQ(statuses[s], TLLM_SEQ_OK) << "capture seq " << s;
+
+    splitkv.set("garbage");
+    ASSERT_EQ(decode_batch(1, next, statuses), 0);
+    for (int s = 0; s < kSeqs; ++s)
+        EXPECT_EQ(statuses[s], TLLM_SEQ_ERR)
+            << "captured batch graph must not bypass invalid splitkv, seq " << s;
+
+    splitkv.unset();
+    ASSERT_EQ(decode_batch(1, next, statuses), 0);
+    for (int s = 0; s < kSeqs; ++s) {
+        EXPECT_EQ(statuses[s], TLLM_SEQ_OK) << "retry seq " << s;
+        EXPECT_GE(next[s], 0);
+    }
+    for (int s = 0; s < kSeqs; ++s) EXPECT_EQ(tinyllm_free_sequence(h.get(), s), 0);
 }

@@ -30,6 +30,7 @@
 #include "w8a16_matmul.cuh"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <cuda_fp16.h>
 #include <memory>
@@ -46,6 +47,24 @@ struct SeqState {
     int  position = 0; // 已处理的 token 数（下一 decode 的绝对位置）
     bool allocated = false;
 };
+
+// CUDA Graph 会固化 attention mode/split 等 launch 参数。这里记录捕获时的
+// 原始 env 字符串；replay 前重新读取，字符串不一致就销毁重录。故意不解析
+// 成有效值：transformer 的 env 解析保持单一事实源，宁可保守重录也不复制契约。
+struct GraphDispatchEnv {
+    std::string paged_attention;
+    std::string attn_splitkv;
+};
+
+GraphDispatchEnv currentGraphDispatchEnv() {
+    const char *paged = std::getenv("TLLM_PAGED_ATTENTION");
+    const char *splitkv = std::getenv("TLLM_ATTN_SPLITKV");
+    return {paged ? paged : "", splitkv ? splitkv : ""};
+}
+
+bool sameGraphDispatchEnv(const GraphDispatchEnv &a, const GraphDispatchEnv &b) {
+    return a.paged_attention == b.paged_attention && a.attn_splitkv == b.attn_splitkv;
+}
 
 struct TinyLlmHandleImpl {
     tiny_llm::ModelConfig                                    config;
@@ -114,6 +133,7 @@ struct TinyLlmHandleImpl {
     bool                        ffi_graph_captured = false;
     cudaGraph_t                 ffi_decode_graph = nullptr;
     cudaGraphExec_t             ffi_graph_exec = nullptr;
+    GraphDispatchEnv            ffi_graph_env;
     tiny_llm::DeviceBuffer<int> g_token_in;             // [1] decode 输入 token（地址固定）
     tiny_llm::DeviceBuffer<int> g_decode_len;           // [1] decode 可见长度（append 后）
     tiny_llm::DeviceBuffer<int> g_rope_pos;             // [1] decode 绝对位置
@@ -137,10 +157,11 @@ struct TinyLlmHandleImpl {
     // 与 scalar graph 同一设计：固化地址均为 handle 级固定缓冲（d_batch_*），
     // 行差异（token/位置/可见长度/块表内容/槽位映射）全部经 device 数据表达，
     // 一张 B 图服务任意行集。B 索引直达数组；捕获失败的 B 标记后保持 eager。
-    bool            ffi_batch_graph_captured[9] = {};
-    bool            ffi_batch_graph_failed[9] = {};
-    cudaGraph_t     ffi_batch_graph[9] = {};
-    cudaGraphExec_t ffi_batch_graph_exec[9] = {};
+    bool             ffi_batch_graph_captured[9] = {};
+    bool             ffi_batch_graph_failed[9] = {};
+    cudaGraph_t      ffi_batch_graph[9] = {};
+    cudaGraphExec_t  ffi_batch_graph_exec[9] = {};
+    GraphDispatchEnv ffi_batch_graph_env[9] = {};
 };
 
 // ── 内部工具 ─────────────────────────────────────────────
@@ -272,14 +293,42 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(
 tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                     *h,
                                               const std::vector<FfiBatchDecodeRow> &rows);
 
+void destroyScalarFfiGraph(TinyLlmHandleImpl *h) {
+    if (h->ffi_graph_exec != nullptr) {
+        cudaGraphExecDestroy(h->ffi_graph_exec);
+        h->ffi_graph_exec = nullptr;
+    }
+    if (h->ffi_decode_graph != nullptr) {
+        cudaGraphDestroy(h->ffi_decode_graph);
+        h->ffi_decode_graph = nullptr;
+    }
+    h->ffi_graph_captured = false;
+}
+
+void destroyBatchFfiGraph(TinyLlmHandleImpl *h, int b) {
+    if (h->ffi_batch_graph_exec[b] != nullptr) {
+        cudaGraphExecDestroy(h->ffi_batch_graph_exec[b]);
+        h->ffi_batch_graph_exec[b] = nullptr;
+    }
+    if (h->ffi_batch_graph[b] != nullptr) {
+        cudaGraphDestroy(h->ffi_batch_graph[b]);
+        h->ffi_batch_graph[b] = nullptr;
+    }
+    h->ffi_batch_graph_captured[b] = false;
+}
+
 // 策略 1 decode：graph 已捕获则重放；未捕获则先直接执行本步，再捕获并实例化
 // （capture 不执行 kernel，本步结果来自直接执行）。任何捕获失败都关闭
 // ffi_graphs_enabled 回退常规路径，不让 capture 异常毒化后续步骤。
 tiny_llm::Result<void> runFfiPagedDecodeGraphed(TinyLlmHandleImpl                *h,
                                                 const tiny_llm::PagedKVCacheView &view) {
+    const GraphDispatchEnv dispatch_env = currentGraphDispatchEnv();
     if (h->ffi_graphs_enabled && h->ffi_graph_captured) {
-        CUDA_CHECK(cudaGraphLaunch(h->ffi_graph_exec, h->stream));
-        return tiny_llm::Result<void>::ok();
+        if (sameGraphDispatchEnv(h->ffi_graph_env, dispatch_env)) {
+            CUDA_CHECK(cudaGraphLaunch(h->ffi_graph_exec, h->stream));
+            return tiny_llm::Result<void>::ok();
+        }
+        destroyScalarFfiGraph(h);
     }
     if (!h->ffi_graphs_enabled) {
         return runFfiPagedDecode(h, view);
@@ -334,6 +383,7 @@ tiny_llm::Result<void> runFfiPagedDecodeGraphed(TinyLlmHandleImpl               
         return tiny_llm::Result<void>::ok();
     }
     h->ffi_graph_captured = true;
+    h->ffi_graph_env = dispatch_env;
     if (std::getenv("TLLM_FFI_DEBUG")) {
         fprintf(stderr, "  [ffi] paged decode graph captured\n");
     }
@@ -346,9 +396,13 @@ tiny_llm::Result<void> runFfiPagedDecodeGraphed(TinyLlmHandleImpl               
 tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
     TinyLlmHandleImpl *h, const std::vector<FfiBatchDecodeRow> &rows) {
     const int B = static_cast<int>(rows.size());
+    const GraphDispatchEnv dispatch_env = currentGraphDispatchEnv();
     if (h->ffi_graphs_enabled && h->ffi_batch_graph_captured[B]) {
-        CUDA_CHECK(cudaGraphLaunch(h->ffi_batch_graph_exec[B], h->stream));
-        return tiny_llm::Result<void>::ok();
+        if (sameGraphDispatchEnv(h->ffi_batch_graph_env[B], dispatch_env)) {
+            CUDA_CHECK(cudaGraphLaunch(h->ffi_batch_graph_exec[B], h->stream));
+            return tiny_llm::Result<void>::ok();
+        }
+        destroyBatchFfiGraph(h, B);
     }
     if (!h->ffi_graphs_enabled || h->ffi_batch_graph_failed[B]) {
         return runFfiPagedDecodeBatchDevice(h, rows);
@@ -402,6 +456,7 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
         return tiny_llm::Result<void>::ok();
     }
     h->ffi_batch_graph_captured[B] = true;
+    h->ffi_batch_graph_env[B] = dispatch_env;
     if (std::getenv("TLLM_FFI_DEBUG")) {
         fprintf(stderr, "  [ffi] batch decode graph B=%d captured\n", B);
     }
@@ -932,7 +987,11 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
                 view.block_table = h->d_block_tables.data();
                 view.k_scratch = h->paged_k_scratch;
                 view.v_scratch = h->paged_v_scratch;
-                view.visible_blocks = nb;
+                // decode graph 会把 visible_blocks 固化进 attention kernel 的 table_len；
+                // 它只是块表越界保护，实际可见长度由 device decode_len 界定。decode 必须
+                // 使用固定池上界，否则首次 capture 的 nb 会在块表增长后继续截断 graph。
+                // prefill 不进 graph，仍按本次块表切片给出精确上界。
+                view.visible_blocks = is_prefill[s] ? nb : h->max_num_blocks;
                 view.block_size = block_size;
                 view.max_num_blocks = h->max_num_blocks;
                 view.max_visible_tokens = h->max_visible_tokens;

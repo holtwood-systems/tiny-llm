@@ -1,0 +1,85 @@
+[2026-11-29 06:41:43.869] [info] [62856] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:41:43.870] [info] [62856] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:41:43.938] [info] [62856] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:41:43.938] [info] [62856] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:41:43.938] [info] [62856] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:41:43.938] [info] [62856] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:41:43.938] [info] [62856] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:41:43.987] [info] [62856] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:41:43.987] [info] [62856] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:41:43.987] [info] [62856] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+batch_graph,0,100,345.962007,3.459620,1551918391831971210,1,1,,
+batch_graph,1,100,345.982486,3.459825,1551918391831971210,1,1,,
+batch_graph,2,100,346.458014,3.464580,1551918391831971210,1,1,,
+[2026-11-29 06:42:04.119] [info] [62862] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:04.120] [info] [62862] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:04.180] [info] [62862] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:04.180] [info] [62862] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:04.180] [info] [62862] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:04.180] [info] [62862] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:04.180] [info] [62862] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:04.229] [info] [62862] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:04.229] [info] [62862] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:04.229] [info] [62862] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+row_graph,0,100,1311.045574,13.110456,1551918391831971210,0,1,,
+row_graph,1,100,1311.060235,13.110602,1551918391831971210,0,1,,
+row_graph,2,100,1311.339643,13.113396,1551918391831971210,0,1,,
+[2026-11-29 06:42:27.358] [info] [62866] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:27.359] [info] [62866] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:27.426] [info] [62866] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:27.426] [info] [62866] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:27.426] [info] [62866] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:27.426] [info] [62866] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:27.426] [info] [62866] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:27.474] [info] [62866] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:27.474] [info] [62866] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:27.474] [info] [62866] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+batch_eager,0,100,365.128304,3.651283,1551918391831971210,1,0,,
+batch_eager,1,100,365.104274,3.651043,1551918391831971210,1,0,,
+batch_eager,2,100,365.691302,3.656913,1551918391831971210,1,0,,
+[2026-11-29 06:42:47.599] [info] [62881] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:47.599] [info] [62881] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:47.666] [info] [62881] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:47.666] [info] [62881] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:47.666] [info] [62881] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:47.666] [info] [62881] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:42:47.666] [info] [62881] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:42:47.715] [info] [62881] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:42:47.715] [info] [62881] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:42:47.715] [info] [62881] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+row_eager,0,100,1494.212664,14.942127,1551918391831971210,0,0,,
+row_eager,1,100,1494.420243,14.944202,1551918391831971210,0,0,,
+row_eager,2,100,1494.496803,14.944968,1551918391831971210,0,0,,
+[2026-11-29 06:43:10.908] [info] [62885] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:10.909] [info] [62885] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:43:10.979] [info] [62885] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:43:10.979] [info] [62885] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:43:10.979] [info] [62885] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:10.979] [info] [62885] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:10.979] [info] [62885] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:43:11.028] [info] [62885] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:43:11.028] [info] [62885] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:43:11.028] [info] [62885] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+[2026-11-29 06:43:27.322] [warning] [62885] TLLM_PAGED_ATTENTION=legacy: decode 走 legacy gather 路径（direct 被显式关闭）
+batch_legacy,0,100,994.443983,9.944440,13385839513294069370,1,1,legacy,
+batch_legacy,1,100,994.805951,9.948060,13385839513294069370,1,1,legacy,
+batch_legacy,2,100,994.611501,9.946115,13385839513294069370,1,1,legacy,
+[2026-11-29 06:43:33.074] [info] [62889] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:33.075] [info] [62889] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:43:33.136] [info] [62889] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:43:33.136] [info] [62889] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:43:33.136] [info] [62889] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:33.136] [info] [62889] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:43:33.137] [info] [62889] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:43:33.186] [info] [62889] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:43:33.186] [info] [62889] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:43:33.186] [info] [62889] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+batch_direct1,0,100,1319.604615,13.196046,13385839513294069370,1,1,direct,1
+batch_direct1,1,100,1319.768754,13.197688,13385839513294069370,1,1,direct,1
+batch_direct1,2,100,1322.807632,13.228076,13385839513294069370,1,1,direct,1

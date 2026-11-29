@@ -100,10 +100,15 @@ capture 或实例化阶段任何失败都会 **关闭 graphs 并回退常规路�
 回退时 `TLLM_WARN` 记录原因；首次 decode 的直接执行结果仍被使用，后续
 步骤走直接路径，输出与 graphs=0 完全一致。
 
-已知限制：本实现捕获的是**单 token decode**；prefill、FFI（`ffi.cpp`）路径
-不使用 graphs。若在 capture 中调用 `cudaMalloc`（如每次 decode 临时分配
-输入缓冲）会导致失败 —— 因此 decode 输入缓冲是构造期固定的成员
-（`graph_token_`）。
+已知限制：本实现捕获的是 `InferenceEngine` 的**单 token decode**；prefill
+不进 graph。FFI（`ffi.cpp`）另有一套 paged decode graph：`TLLM_FFI_CUDA_GRAPHS`
+在 `tinyllm_load` 时读取，默认开启；scalar decode 一张图，batch decode 按
+B∈{2,4,8} 分桶。FFI graph 使用 handle 级固定缓冲表达 token、位置、可见长度
+与块表内容；attention 的 host 标量块表上界在 decode 中固定为 pool capacity，
+真实可见长度由 device int 界定。graph 还记录 capture 时的
+`TLLM_PAGED_ATTENTION` / `TLLM_ATTN_SPLITKV` 原始字符串，二者变化时销毁重录，
+不会重放旧 dispatch 参数。若在 capture 中调用 `cudaMalloc`（如每次 decode 临时
+分配输入缓冲）会导致失败 —— 因此 decode 输入缓冲是构造期固定的成员。
 
 ## 7. before/after 数字
 

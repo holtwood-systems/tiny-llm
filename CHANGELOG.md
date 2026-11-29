@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：建立真实 Qwen2.5-0.5B-Instruct Q4_K_M 的 RTX 4090 FFI B=8 batch decode matrix（模型 SHA256 已校验）：默认 batch graph 3.459825 ms/step，row graph 13.110602 ms/step，batch/row step 时间比 3.789×；该口径不是 serving 吞吐承诺。证据见 `docs/performance/results/2026-11-29-rtx4090-realmodel-ffi-batch.md`。
 - 2026-11-29：补充 FP16 small-M LM head targeted compute-sanitizer：memcheck 0 errors，racecheck 0 hazards / 0 warnings。
 - 2026-11-29：补充 vocab=32768 合成 FFI batch graph A/B：FP16 small-M median 约 1.012×–1.019×，但单轮重叠且个别配对反转，仅支持弱正向、未观察到稳定退化；不外推端到端 TPOT。
 - 2026-11-29：FP16 transposed matmul 在 M∈{2,4,8} 时改用 small-M 行融合 kernel，LM head 权重读取不再随 batch 行重复；RTX 4090 M=8,K=896 kernel 口径 N=32768 为 3.317×、N=65536 为 8.679×，bitwise 对齐，未测真实模型端到端 TPOT。
@@ -116,6 +117,16 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Fixed
 
+- 2026-11-29：修复 scalar FFI decode CUDA Graph 在块表增长后漏读 KV：
+  decode 视图的 `visible_blocks` 改为固定池上界 `max_num_blocks`；该值只是
+  attention kernel 的块表越界保护，实际可见长度仍由 device `decode_len` 界定。
+  修复前 graph 会把首个 decode 的 host 块数固化，真实 Qwen2.5-0.5B row-graph
+  checksum 与 eager 不一致；修复后一致。
+- 2026-11-29：修复 scalar/batch FFI decode CUDA Graph 绕过运行中 attention
+  dispatch env 的问题。capture 记录 `TLLM_PAGED_ATTENTION` /
+  `TLLM_ATTN_SPLITKV` 原始字符串，replay 前不一致即销毁并按当前 env direct
+  execute + 重新 capture；非法 env 因此保持逐序列显式失败，不会被旧 graph
+  静默吞掉。`TLLM_FFI_CUDA_GRAPHS` 仍是 load-time 总开关。
 - 2026-11-08：C ABI 不再静默忽略 `positions` 与 `TinyLlmConfig` 的 6 个几何
   字段。`positions` 改为必填并校验：prefill 段必须是 `0..len-1` 的连续绝对
   位置，decode 段必须等于后端内部位置计数（调用方 `context_len - 1`），
