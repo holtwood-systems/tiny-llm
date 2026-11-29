@@ -47,7 +47,7 @@
 | 硬件 | RTX 5070 Ti 16GB（sm_120），CUDA 13.3.73 / 驱动 615.65.06 |
 | commit | `b6f6138`（clean）；被测 kernel 为 `ce93564`（PR-3 / #9） |
 | 采样 | 每样本 100 次调用均值 × 1000 次/repeat × 3 repeat；4 s 时钟预热；32 shape 中 17 个收敛 |
-| 结论 | **`direct` 在 `visible ≤ 128` 更快（主要省 2 次 launch），在 `visible ≥ 512` 慢 3%–15%；不支持把默认值改为 `auto`，默认保持 `legacy`** |
+| 结论 | **`direct` 在 `visible ≤ 128` 更快（主要省 2 次 launch），在 `visible ≥ 512` 慢 3%–15%；当时不支持只把 direct 单遍改为默认** |
 
 完整表格、分解、收敛限制与 ncu 证据见
 [2026-09-14-rtx5070ti-dpa](results/2026-09-14-rtx5070ti-dpa.md)。
@@ -65,12 +65,27 @@ partial 再 combine 能否解开 14-block 并行瓶颈"。等价性：`num_split
 | 硬件 | RTX 5070 Ti 16GB（sm_120），CUDA 13.3.73 / 驱动 615.65.06 |
 | commit | `2eb97b2`（clean）；被测 kernel 为 `508df46`（PR-B） |
 | 采样 | 同 PR-5；32 shape 中 4 个全部路径 CV ≤ 10%（均在 `visible ≥ 1024`） |
-| 结论 | **`visible ≥ ~256` 起 split-KV 占优，`visible=2048` 时 `direct_splitkv@16` 比单遍 direct 快 6.0×；`visible ≤ 129` 回退最多 ~1.9×。`TLLM_ATTN_SPLITKV` 默认保持关闭** |
+| 结论 | **`visible ≥ ~256` 起 split-KV 占优，`visible=2048` 时 `direct_splitkv@16` 比单遍 direct 快 6.0×；`visible ≤ 129` 回退最多 ~1.9×；当时不支持只把 split-KV 改为默认** |
 
 ncu 佐证：occupancy 8.35% → 13.08%（≈block 数 14→112 / 70 SM），SM
 throughput 0.86% → 6.04%；机制是块间并行掩盖 latency，不是 occupancy 饱和。
 完整表格与限制见
 [2026-09-15-rtx5070ti-splitkv](results/2026-09-15-rtx5070ti-splitkv.md)。
+
+## 当前 paged decode 默认（2026-11-29，RTX 4090 复核）
+
+上面两节是 RTX 5070 Ti 上“单独翻转某一个开关”的历史结论。2026-11-29 RTX 4090
+完整 sweep 后，默认配置改为**组合**：`TLLM_PAGED_ATTENTION` 未设置时走
+`direct/auto`，`TLLM_ATTN_SPLITKV` 未设置时 direct/auto 默认 `8`；显式
+`TLLM_PAGED_ATTENTION=legacy` 且未设置 split 时仍回退到旧的 legacy + 单遍语义。
+
+RTX 4090 上 `direct_splitkv@8` 相对旧 legacy 单遍在全部测量 shape 上更快
+（约 **1.37×–4.83×**）；选择 8 而非 16 是为降低短窗口固定开销。该结论仍是
+kernel-only，不包含完整 layer、CUDA Graph 或 serving，不能写成端到端 TPOT/TTFT。
+split>1 改变 fp32 归约顺序，只承诺在 split-KV oracle 容差内一致，不承诺与旧单遍
+逐位相同。证据见
+[2026-11-29-rtx4090-dpa](results/2026-11-29-rtx4090-dpa.md) 与
+[2026-11-29-rtx4090-direct-splitkv8-defaults](results/2026-11-29-rtx4090-direct-splitkv8-defaults.md)。
 
 ## 章节
 

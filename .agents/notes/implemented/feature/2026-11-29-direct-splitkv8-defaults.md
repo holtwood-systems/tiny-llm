@@ -24,4 +24,4 @@ paged decode 默认仍是 legacy gather + 单遍 attention。RTX 5070 Ti 与 RTX
 
 ## Verification
 
-RTX 4090 clean rebuild 中 `PagedDispatchTest.*` 15/15 passed，全量 `ctest` 275/275 passed。新增门禁确认未设置时 direct=split8、显式 legacy 未设置 split 时仍为单遍。验证归档在 `docs/performance/results/2026-11-29-rtx4090-direct-splitkv8-defaults.md`；远程无 GGUF，未测真实模型 canary 或端到端 TPOT。
+RTX 4090 clean rebuild 中 `PagedDispatchTest.*` 15/15 passed，全量 `ctest` 275/275 passed。新增门禁确认未设置时 direct=split8、显式 legacy 未设置 split 时仍为单遍。验证归档在 `docs/performance/results/2026-11-29-rtx4090-direct-splitkv8-defaults.md`。targeted compute-sanitizer 覆盖 direct+splitkv 默认、partials、splitkv graph replay 与 FFI batch graph bucket：racecheck 4/4、0 hazards，memcheck 4/4、0 errors（`docs/performance/results/data/2026-11-29-direct-splitkv8-sanitizer/`）。远程无 GGUF，未测真实模型 canary 或端到端 TPOT。

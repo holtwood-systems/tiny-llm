@@ -16,3 +16,7 @@ RTX 4090 sm_89，CUDA 12.8，Release 构建。性能依据为同日归档的 `20
 - 远程无 GGUF，未测真实模型 canary 或端到端 TPOT。
 
 原始日志：`data/2026-11-29-direct-splitkv8-defaults/`。
+
+## Targeted sanitizer
+
+RTX 4090 compute-sanitizer targeted filter 覆盖默认 direct+splitkv 语义、partials、splitkv CUDA Graph replay 与 FFI batch graph bucket：racecheck 4/4、0 hazards / 0 errors / 0 warnings；memcheck 4/4、0 errors。原始日志见 `data/2026-11-29-direct-splitkv8-sanitizer/`。这不是全量 275 用例 sanitizer，也不是真实模型端到端验证。
