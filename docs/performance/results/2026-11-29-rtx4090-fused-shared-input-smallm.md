@@ -11,6 +11,7 @@ RTX 4090 sm_89，CUDA 12.8，Release 构建。对象是把共享输入的 Q/K/V�
 - kernel 级 fused2/fused3 与分开 small-M 在 M=2/4/8 下输出 bitwise 一致，覆盖非 warp 对齐尾块。
 - FFI batch decode 定向测试通过。
 - 全量 `ctest`：**279/279 passed**；真实 GGUF/tokenizer 用例仍按既有条件 skip。
+- targeted compute-sanitizer：memcheck 0 errors，racecheck 0 hazards / 0 warnings。
 
 ## 组合链证据
 
