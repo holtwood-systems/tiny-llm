@@ -63,3 +63,9 @@ CUPTI activity 归因（RTX 4090、真实 Qwen2.5-0.5B、FFI decode）显示
 - 单 block 内多次往返扫描：放弃，并行度仍为 256 线程，无法填满 SM。
 - 动态 workspace cudaMalloc：放弃，破坏 CUDA graph capture 且引入分配开销。
 - cub DeviceReduce：放弃，引入块间不确定性且需额外依赖，tie-break 语义需手工包装。
+
+## 结果与代价
+
+- 收益：B=8 kernel 耗时 135.9→8.0us/step（17×）；FFI graph 交替 A/B wall B=8 −3.5%、B=1 −7.9%；serving 闭环 c8 graph-batch TPOT −3.5%、c1 −6.5%（paged-serving 复测包证据）。
+- 代价：静态 __device__ workspace 跨流不可重入，依赖引擎单实例顺序调用（已在实现注释披露）；rows>8 或小词表回落原路径。
+- 正确性：is_better 为全序、归约可结合可交换，tie-break 与 NaN 语义逐位保持；ctest 281/282（1 个缺模型跳过）。
