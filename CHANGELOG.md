@@ -16,6 +16,12 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：新增 `paged_scatter_blocks_kv` host/device 变体，把每层新 K/V 两次 paged
+  scatter 合并为一次 kernel launch，并复用块表/位置索引计算；非法块 id 跳过语义不变。
+  RTX 4090 decode 形状 microbenchmark 中 separate 0.00566 ms、fused 0.00290 ms
+  （kernel pair 1.947×）；24 层 CUDA Graph replay 孤立 kernel 链 0.05353→0.02722 ms
+  （1.967×）。该结果只说明 kernel 边界减少，未测量端到端 TPOT。证据见
+  `docs/performance/results/2026-11-29-rtx4090-paged-scatter-kv.md`。
 - 2026-11-29：新增 `kernels::add_bias_qkv_inplace`，在 Q/K/V 三个 bias 都存在时把三次
   broadcast bias add 合并为一次 kernel launch；任一 bias 缺失时保留逐张量 fallback。数值语义
   与旧路径逐元素相同。RTX 4090 microbenchmark 中 separate 0.00855 ms、fused 0.00290 ms

@@ -32,5 +32,16 @@ void paged_gather_blocks_dev(half *dst, const half *pool, const int *block_table
                              const int *visible_dev, int block_size, int chunk_dim,
                              int max_num_blocks, int max_visible_tokens, cudaStream_t stream = 0);
 
+// K/V fused variants: same geometry and block table as the single-tensor APIs.
+// One index calculation writes both K and V; invalid block ids skip both writes,
+// matching the separate scatter semantics exactly.
+void paged_scatter_blocks_kv(const half *src_k, half *pool_k, const half *src_v, half *pool_v,
+                             const int *block_table, int num_tokens, int position, int block_size,
+                             int chunk_dim, int max_num_blocks, cudaStream_t stream = 0);
+void paged_scatter_blocks_kv_dev(const half *src_k, half *pool_k, const half *src_v, half *pool_v,
+                                 const int *block_table, int num_tokens,
+                                 const int *position_dev, int block_size, int chunk_dim,
+                                 int max_num_blocks, cudaStream_t stream = 0);
+
 } // namespace kernels
 } // namespace tiny_llm

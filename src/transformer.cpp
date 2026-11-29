@@ -650,19 +650,13 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
     // position_dev 非空（decode graph 可重放路径）时位置从 device int 读取；
     // host 标量路径保留给 prefill 与非 graph 调用方。
     if (kv.position_dev != nullptr) {
-        kernels::paged_scatter_blocks_dev(ws_->k_buf, k_pool_layer, kv.block_table, num_tokens,
-                                          kv.position_dev, kv.block_size, kv_dim, kv.max_num_blocks,
-                                          stream);
-        kernels::paged_scatter_blocks_dev(ws_->v_buf, v_pool_layer, kv.block_table, num_tokens,
-                                          kv.position_dev, kv.block_size, kv_dim, kv.max_num_blocks,
-                                          stream);
+        kernels::paged_scatter_blocks_kv_dev(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
+                                             kv.block_table, num_tokens, kv.position_dev,
+                                             kv.block_size, kv_dim, kv.max_num_blocks, stream);
     } else {
-        kernels::paged_scatter_blocks(ws_->k_buf, k_pool_layer, kv.block_table, num_tokens,
-                                      kv.position, kv.block_size, kv_dim, kv.max_num_blocks,
-                                      stream);
-        kernels::paged_scatter_blocks(ws_->v_buf, v_pool_layer, kv.block_table, num_tokens,
-                                      kv.position, kv.block_size, kv_dim, kv.max_num_blocks,
-                                      stream);
+        kernels::paged_scatter_blocks_kv(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
+                                         kv.block_table, num_tokens, kv.position, kv.block_size,
+                                         kv_dim, kv.max_num_blocks, stream);
     }
 
     // 可见长度：prefill = num_tokens；decode（num_tokens==1 && decode_len）=

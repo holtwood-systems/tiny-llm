@@ -226,7 +226,10 @@ optional device `decode_len` (decode-only; `nullptr` for prefill).
 ### Scatter / gather kernels
 
 - `paged_scatter_blocks` writes the step's K/V from contiguous
-  `[num_tokens, kv_dim]` buffers into the pool via the block table.
+  `[num_tokens, kv_dim]` buffers into the pool via the block table. The
+  transformer path uses `paged_scatter_blocks_kv` / `_dev`, which performs the
+  same block-id calculation once and writes both K and V in one launch; the
+  single-tensor entry points remain available for tests and other callers.
 - `paged_gather_blocks` reads the visible range `[visible_tokens, kv_dim]`
   back into scratch for the attention kernel.
 - Both take `max_num_blocks` and **guard the block-id range**: ids outside

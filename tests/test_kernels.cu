@@ -1638,6 +1638,52 @@ TEST(PagedKvTest, PagedScatterGatherRoundTrip) {
     }
 }
 
+TEST(PagedKvTest, PagedScatterKVMatchesSeparateKernels) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    const int              block_size = 16;
+    const int              chunk_dim = 128;
+    const int              num_tokens = 17;
+    const int              pool_blocks = 8;
+    const std::vector<int> block_table = {3, 7};
+    const int              n = num_tokens * chunk_dim;
+    const int              pool_n = pool_blocks * block_size * chunk_dim;
+
+    const std::vector<half> src_k = randomFp16(n, 13);
+    const std::vector<half> src_v = randomFp16(n, 17);
+    DeviceBuffer<half>      d_k(n), d_v(n), pool_ref(pool_n), pool_fused(pool_n);
+    DeviceBuffer<int>       d_table(block_table.size());
+    d_k.copyFromHost(src_k.data(), n);
+    d_v.copyFromHost(src_v.data(), n);
+    d_table.copyFromHost(block_table.data(), block_table.size());
+    cudaMemset(pool_ref.data(), 0, pool_n * sizeof(half));
+    cudaMemset(pool_fused.data(), 0, pool_n * sizeof(half));
+
+    kernels::paged_scatter_blocks(d_k.data(), pool_ref.data(), d_table.data(), num_tokens, 0,
+                                  block_size, chunk_dim, pool_blocks);
+    DeviceBuffer<half> pool_ref_v(pool_n);
+    cudaMemset(pool_ref_v.data(), 0, pool_n * sizeof(half));
+    kernels::paged_scatter_blocks(d_v.data(), pool_ref_v.data(), d_table.data(), num_tokens, 0,
+                                  block_size, chunk_dim, pool_blocks);
+
+    DeviceBuffer<half> pool_fused_v(pool_n);
+    cudaMemset(pool_fused_v.data(), 0, pool_n * sizeof(half));
+    kernels::paged_scatter_blocks_kv(d_k.data(), pool_fused.data(), d_v.data(), pool_fused_v.data(),
+                                     d_table.data(), num_tokens, 0, block_size, chunk_dim,
+                                     pool_blocks);
+    cudaDeviceSynchronize();
+
+    std::vector<half> rk(pool_n), fk(pool_n), rv(pool_n), fv(pool_n);
+    pool_ref.copyToHost(rk.data(), pool_n);
+    pool_fused.copyToHost(fk.data(), pool_n);
+    pool_ref_v.copyToHost(rv.data(), pool_n);
+    pool_fused_v.copyToHost(fv.data(), pool_n);
+    cudaDeviceSynchronize();
+    for (int i = 0; i < pool_n; ++i) {
+        EXPECT_EQ(__half2float(rk[i]), __half2float(fk[i])) << "k pool " << i;
+        EXPECT_EQ(__half2float(rv[i]), __half2float(fv[i])) << "v pool " << i;
+    }
+}
+
 TEST(PagedKvTest, PagedGatherPartialVisibility) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     const int              block_size = 16;
