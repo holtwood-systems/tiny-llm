@@ -632,3 +632,64 @@ TEST_F(SplitKvTest, NonDefaultStreamMatchesDefaultStream) {
 
     ASSERT_EQ(cudaStreamDestroy(s), cudaSuccess);
 }
+
+TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+
+    constexpr int batch = 3;
+    constexpr int hq = 4;
+    constexpr int hkv = 2;
+    constexpr int hd = 32;
+    constexpr int block_size = 8;
+    constexpr int max_blocks = 16;
+    constexpr int table_stride = max_blocks;
+    constexpr int table_len = 3;
+    constexpr int splits = 4;
+    constexpr int q_stride = hq * hd;
+    constexpr int kv_dim = hkv * hd;
+    constexpr int pool_elems = max_blocks * block_size * kv_dim;
+    constexpr int partial_row = hq * splits * (2 + hd);
+
+    auto q = randomFp16(batch * q_stride, 101);
+    auto k_pool = randomFp16(pool_elems, 103);
+    auto v_pool = randomFp16(pool_elems, 107);
+    std::vector<int> tables(batch * table_stride, 0);
+    for (int r = 0; r < batch; ++r) {
+        for (int b = 0; b < table_stride; ++b) {
+            tables[r * table_stride + b] = (r * 5 + b * 3 + 1) % max_blocks;
+        }
+    }
+    // row 2 的中间块非法：必须与 row-wise 一样走 zero-row 语义。
+    tables[2 * table_stride + 1] = max_blocks + 2;
+    const std::vector<int> visible = {0, 7, 23};
+
+    DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems), out_ref(batch * q_stride),
+        out_batch(batch * q_stride);
+    DeviceBuffer<int> dt(tables.size()), dl(visible.size());
+    DeviceBuffer<float> partial_ref(partial_row), partial_batch(batch * partial_row);
+    dq.copyFromHost(q.data(), q.size());
+    dk.copyFromHost(k_pool.data(), k_pool.size());
+    dv.copyFromHost(v_pool.data(), v_pool.size());
+    dt.copyFromHost(tables.data(), tables.size());
+    dl.copyFromHost(visible.data(), visible.size());
+    cudaMemset(out_ref.data(), 0, batch * q_stride * sizeof(half));
+    cudaMemset(out_batch.data(), 0, batch * q_stride * sizeof(half));
+
+    const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
+    for (int r = 0; r < batch; ++r) {
+        attention_decode_paged_splitkv(dq.data() + r * q_stride, dk.data(), dv.data(),
+                                       dt.data() + r * table_stride, out_ref.data() + r * q_stride,
+                                       scale, hq, hkv, hd, dl.data() + r, block_size, max_blocks,
+                                       table_len, partial_ref.data(), splits);
+    }
+    attention_decode_paged_splitkv_batch(dq.data(), dk.data(), dv.data(), dt.data(), out_batch.data(),
+                                         scale, batch, hq, hkv, hd, dl.data(), block_size,
+                                         max_blocks, table_len, table_stride, partial_batch.data(),
+                                         splits);
+
+    std::vector<half> ref(batch * q_stride), bat(batch * q_stride);
+    out_ref.copyToHost(ref.data(), ref.size());
+    out_batch.copyToHost(bat.data(), bat.size());
+    ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
+    EXPECT_TRUE(bitwiseEqual(ref, bat)) << "batched split-KV 必须与逐行 kernel 逐位一致";
+}

@@ -1,0 +1,54 @@
+Note: Google Test filter = SplitKvTest.BatchedPagedSplitKvMatchesRowwiseKernels:FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi:FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+[==========] Running 3 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from SplitKvTest
+[ RUN      ] SplitKvTest.BatchedPagedSplitKvMatchesRowwiseKernels
+/root/googletest-src/googletest/src/gtest.cc:2536: Failure
+Failed
+All tests in the same test suite must use the same test fixture
+class, so mixing TEST_F and TEST in the same test suite is
+illegal.  In test suite SplitKvTest,
+test NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous is defined using TEST_F but
+test BatchedPagedSplitKvMatchesRowwiseKernels is defined using TEST.  You probably
+want to change the TEST to TEST_F or move it to another test
+case.
+
+[  FAILED  ] SplitKvTest.BatchedPagedSplitKvMatchesRowwiseKernels (0 ms)
+[----------] 1 test from SplitKvTest (0 ms total)
+
+[----------] 2 tests from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[2026-11-29 03:02:07.784] [info] [50207] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.784] [info] [50207] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 03:02:07.784] [info] [50207] GGUF parsing complete. Data offset: 2304
+[2026-11-29 03:02:07.784] [info] [50207] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 03:02:07.784] [info] [50207] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.784] [info] [50207] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.784] [info] [50207] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 03:02:07.785] [info] [50207] GGUF parsing complete. Data offset: 2304
+[2026-11-29 03:02:07.785] [info] [50207] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 03:02:07.785] [info] [50207] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 03:02:07.936] [info] [50207] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi (270 ms)
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+[2026-11-29 03:02:07.950] [info] [50207] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.950] [info] [50207] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 03:02:07.950] [info] [50207] GGUF parsing complete. Data offset: 2304
+[2026-11-29 03:02:07.950] [info] [50207] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 03:02:07.950] [info] [50207] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.950] [info] [50207] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_50207.gguf
+[2026-11-29 03:02:07.951] [info] [50207] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 03:02:07.951] [info] [50207] GGUF parsing complete. Data offset: 2304
+[2026-11-29 03:02:07.951] [info] [50207] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 03:02:07.951] [info] [50207] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 03:02:07.954] [info] [50207] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar (16 ms)
+[----------] 2 tests from FfiPagedDispatchTest (287 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 2 test suites ran. (287 ms total)
+[  PASSED  ] 2 tests.
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] SplitKvTest.BatchedPagedSplitKvMatchesRowwiseKernels
+
+ 1 FAILED TEST

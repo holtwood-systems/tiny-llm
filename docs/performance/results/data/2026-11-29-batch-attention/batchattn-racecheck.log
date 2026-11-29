@@ -1,0 +1,13 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (819 ms)
+[----------] 1 test from SplitKvBatchTest (819 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (820 ms total)
+[  PASSED  ] 1 test.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

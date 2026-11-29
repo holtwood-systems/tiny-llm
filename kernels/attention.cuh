@@ -139,5 +139,12 @@ void get_attention_weights(const half *__restrict__ query, const half *__restric
                            int num_kv_heads, int query_len, int key_len, int head_dim,
                            bool apply_causal_mask, cudaStream_t stream = 0);
 
+
+void attention_decode_paged_splitkv_batch(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, float scale, int batch, int num_q_heads, int num_kv_heads, int head_dim,
+    const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
+    int table_stride, float *partial_workspace, int num_splits, cudaStream_t stream = 0);
+
 } // namespace kernels
 } // namespace tiny_llm

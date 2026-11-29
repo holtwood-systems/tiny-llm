@@ -263,6 +263,12 @@ one `paged_scatter_blocks_kv_batch_dev` launch writes the current token for all
 rows; non-contiguous views keep the row-wise fused scatter fallback. This is an
 addressing/launch-boundary optimization only and does not change pool layout.
 
+When direct+split batch decode also has contiguous decode-length rows, the same
+fast path uses batched direct split-KV attention: the partial and combine kernels
+carry a row dimension and slice `attn_partial` by row. This is a launch-boundary
+optimization only; non-contiguous views, non-direct modes, single-pass split, or
+batch sizes above the workspace row capacity keep the row-wise fallback.
+
 Split-KV decode (`TLLM_ATTN_SPLITKV = 2..32`) partitions the visible window
 across blocks and combines partials. When the variable is unset, the default
 is 8 for `direct`/`auto` and 1 for explicit `legacy`, so setting

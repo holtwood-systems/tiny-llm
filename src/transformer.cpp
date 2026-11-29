@@ -145,9 +145,10 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         // split-KV partial：按 kAttnMaxSplits 上界一次性分配（运行时改值不越界），
         // kernel 内部零分配。缺失此分配时 splitkv 入口的 nullptr 防御检查会静默
         // 返回，attn_buf 残留陈旧数据——FFI 级差分测试会暴露为 logit 漂移。
-        CUDA_CHECK(cudaMalloc(&attn_partial, static_cast<size_t>(config.num_heads) *
-                                                 kAttnMaxSplits * (2 + config.head_dim) *
-                                                 sizeof(float)));
+        attn_partial_rows = 8; // FFI batch decode 固定上行数；非连续/超限仍走逐行 fallback
+        CUDA_CHECK(cudaMalloc(&attn_partial, static_cast<size_t>(attn_partial_rows) *
+                                                 config.num_heads * kAttnMaxSplits *
+                                                 (2 + config.head_dim) * sizeof(float)));
     } catch (...) {
         // 修复：中途任一 cudaMalloc 失败时释放已分配指针再重抛。allocated
         // 尚未置位，析构路径的 free() 会因早退检查跳过，必须在此手动清理，
@@ -220,6 +221,7 @@ void LayerWorkspace::free() {
         attn_partial = nullptr;
     }
 
+    attn_partial_rows = 0;
     max_batch_tokens = 0;
     allocated = false;
 }
@@ -410,14 +412,24 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     const PagedKVCacheView &kv0 = views[0];
 
     bool contiguous_block_tables = true;
+    bool contiguous_decode_len = true;
+    bool same_visible_blocks = true;
     const auto base_bt = reinterpret_cast<std::uintptr_t>(kv0.block_table);
+    const auto base_len = reinterpret_cast<std::uintptr_t>(kv0.decode_len);
     const size_t bt_stride_bytes = static_cast<size_t>(kv0.max_num_blocks) * sizeof(int);
     for (int r = 1; r < batch; ++r) {
         if (reinterpret_cast<std::uintptr_t>(views[r].block_table) !=
             base_bt + static_cast<size_t>(r) * bt_stride_bytes) {
             contiguous_block_tables = false;
-            break;
         }
+        if (reinterpret_cast<std::uintptr_t>(views[r].decode_len) !=
+            base_len + static_cast<size_t>(r) * sizeof(int)) {
+            contiguous_decode_len = false;
+        }
+        if (views[r].visible_blocks != kv0.visible_blocks) {
+            same_visible_blocks = false;
+        }
+        if (!contiguous_block_tables && !contiguous_decode_len) break;
     }
 
     // decode 取址与 split 开关与 forwardPaged 同一来源；非法取值显式失败。
@@ -464,6 +476,17 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
             stream);
     }
 
+    const bool use_batch_attention = use_direct && use_split && contiguous_block_tables &&
+                                     contiguous_decode_len && same_visible_blocks &&
+                                     batch <= ws_->attn_partial_rows;
+    if (use_batch_attention) {
+        kernels::attention_decode_paged_splitkv_batch(
+            ws_->q_buf, k_pool_layer, v_pool_layer, kv0.block_table, ws_->attn_buf, scale, batch,
+            config_.num_heads, config_.num_kv_heads, config_.head_dim, kv0.decode_len,
+            kv0.block_size, kv0.max_num_blocks, kv0.visible_blocks, kv0.max_num_blocks,
+            ws_->attn_partial, num_splits, stream);
+    }
+
     for (int r = 0; r < batch; ++r) {
         const PagedKVCacheView &kv = views[r];
         const half             *q_row = ws_->q_buf + static_cast<size_t>(r) * q_dim;
@@ -478,11 +501,13 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
         }
         if (use_direct) {
             if (use_split) {
-                kernels::attention_decode_paged_splitkv(
-                    q_row, k_pool_layer, v_pool_layer, kv.block_table, attn_row, scale,
-                    config_.num_heads, config_.num_kv_heads, config_.head_dim, kv.decode_len,
-                    kv.block_size, kv.max_num_blocks, kv.visible_blocks, ws_->attn_partial,
-                    num_splits, stream);
+                if (!use_batch_attention) {
+                    kernels::attention_decode_paged_splitkv(
+                        q_row, k_pool_layer, v_pool_layer, kv.block_table, attn_row, scale,
+                        config_.num_heads, config_.num_kv_heads, config_.head_dim, kv.decode_len,
+                        kv.block_size, kv.max_num_blocks, kv.visible_blocks, ws_->attn_partial,
+                        num_splits, stream);
+                }
             } else {
                 kernels::attention_decode_paged(q_row, k_pool_layer, v_pool_layer, kv.block_table,
                                                 attn_row, scale, config_.num_heads,

@@ -1,0 +1,2 @@
+rowwise_ms,batched_ms,speedup,per_layer_saved_us
+1.922309,0.479640,4.008,60.111
