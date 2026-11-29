@@ -137,5 +137,73 @@ void rmsnorm_inplace(half *x, const half *weight, int batch_size, int hidden_dim
     rmsnorm_inplace_kernel<<<batch_size, block_size, 0, stream>>>(x, weight, hidden_dim, eps);
 }
 
+// Fused residual add + RMSNorm. The half-rounded residual update is part of
+// the contract: it must match add_inplace followed by rmsnorm, rather than
+// keeping the residual sum in FP32.
+__global__ void add_rmsnorm_inplace_kernel(half *__restrict__ x, const half *__restrict__ add,
+                                           const half *__restrict__ weight,
+                                           half *__restrict__ output, int hidden_dim, float eps) {
+    int row = blockIdx.x;
+    int tid = threadIdx.x;
+    int block_size = blockDim.x;
+
+    half       *data = x + row * hidden_dim;
+    const half *residual = add + row * hidden_dim;
+    half       *y = output + row * hidden_dim;
+
+    float sum_sq = 0.0f;
+    for (int i = tid; i < hidden_dim; i += block_size) {
+        float a = __half2float(data[i]);
+        float b = __half2float(residual[i]);
+        half  updated = __float2half(a + b);
+        data[i] = updated;
+        float val = __half2float(updated);
+        sum_sq += val * val;
+    }
+
+    __shared__ float shared_mem[32];
+    sum_sq = warp_reduce_sum(sum_sq);
+
+    int lane = tid % 32;
+    int warp_id = tid / 32;
+    if (lane == 0) {
+        shared_mem[warp_id] = sum_sq;
+    }
+    __syncthreads();
+
+    int num_warps = (block_size + 31) / 32;
+    if (warp_id == 0) {
+        sum_sq = (lane < num_warps) ? shared_mem[lane] : 0.0f;
+        sum_sq = warp_reduce_sum(sum_sq);
+    }
+
+    __shared__ float rms_inv;
+    if (tid == 0) {
+        float mean_sq = sum_sq / hidden_dim;
+        rms_inv = rsqrtf(mean_sq + eps);
+    }
+    __syncthreads();
+
+    for (int i = tid; i < hidden_dim; i += block_size) {
+        float val = __half2float(data[i]);
+        float w = __half2float(weight[i]);
+        y[i] = __float2half(val * rms_inv * w);
+    }
+}
+
+void add_rmsnorm_inplace(half *x, const half *add, const half *weight, half *output, int batch_size,
+                         int hidden_dim, float eps, cudaStream_t stream) {
+    if (batch_size <= 0 || hidden_dim <= 0) {
+        return;
+    }
+
+    int block_size = 256;
+    if (hidden_dim <= 256) block_size = 128;
+    if (hidden_dim <= 128) block_size = 64;
+
+    add_rmsnorm_inplace_kernel<<<batch_size, block_size, 0, stream>>>(x, add, weight, output,
+                                                                      hidden_dim, eps);
+}
+
 } // namespace kernels
 } // namespace tiny_llm

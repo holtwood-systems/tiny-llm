@@ -19,5 +19,14 @@ void rmsnorm(const half *__restrict__ input, const half *__restrict__ weight,
 void rmsnorm_inplace(half *__restrict__ x, const half *__restrict__ weight, int batch_size,
                      int hidden_dim, float eps, cudaStream_t stream = 0);
 
+// Fused residual add + RMSNorm:
+//   x = x + add
+//   output = rmsnorm(x) * weight
+// Keeps the existing add rounding semantics (FP32 add rounded back to half)
+// before computing the norm.
+void add_rmsnorm_inplace(half *__restrict__ x, const half *__restrict__ add,
+                         const half *__restrict__ weight, half *__restrict__ output, int batch_size,
+                         int hidden_dim, float eps, cudaStream_t stream = 0);
+
 } // namespace kernels
 } // namespace tiny_llm

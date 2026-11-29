@@ -16,6 +16,13 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：新增 `kernels::add_rmsnorm_inplace`，融合每个 Transformer layer 中
+  attention residual add 与 FFN input RMSNorm；残差加法保持旧路径 FP32-add +
+  half-round 后再求 RMS 的语义。RTX 4090 microbenchmark 中 separate pair 0.0056–0.0058 ms、
+  fused 0.0029–0.0033 ms（batch rows 1–128，1.695×–2.009×）；24 层 CUDA Graph replay
+  孤立 kernel 链为 0.07164→0.05353 ms（1.338×）。该结果只说明 kernel
+  边界减少，未测量端到端 TPOT。证据见
+  `docs/performance/results/2026-11-29-rtx4090-add-rmsnorm.md`。
 - FFI 策略 1 decode 路径接入 **CUDA Graph**：句柄级固定 device buffer
   （`g_token_in` / `g_decode_len` / `g_rope_pos` / `g_hidden_row`）承载每步
   token、可见长度与绝对位置；首次 decode 直接执行后在同 stream 捕获

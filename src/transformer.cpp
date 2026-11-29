@@ -327,10 +327,11 @@ Result<void> TransformerLayer::forwardPaged(half *hidden_states, const PagedKVCa
     if (attn_result.isErr()) {
         return attn_result;
     }
-    kernels::add_inplace(hidden_states, ws_->attn_output, num_tokens * config_.hidden_dim, stream);
+    kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
+                                 ws_->norm_output, num_tokens, config_.hidden_dim,
+                                 config_.rms_norm_eps, stream);
 
     // FFN sublayer with residual: x = x + ffn(rms_norm(x))
-    rmsNorm(hidden_states, weights_.rms_ffn_weight, ws_->norm_output, num_tokens, stream);
     feedForward(ws_->norm_output, ws_->ffn_output, num_tokens, stream);
     kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * config_.hidden_dim, stream);
 
@@ -482,10 +483,10 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     kernels::w8a16_matmul(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
                           weights_.wo.scales_t, ws_->attn_output, batch, hidden_dim, q_dim,
                           weights_.wo.group_size, stream);
-    kernels::add_inplace(hidden_states, ws_->attn_output, batch * hidden_dim, stream);
+    kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
+                                 ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps, stream);
 
     // FFN sublayer：x = x + ffn(rms_norm(x))
-    rmsNorm(hidden_states, weights_.rms_ffn_weight, ws_->norm_output, batch, stream);
     feedForward(ws_->norm_output, ws_->ffn_output, batch, stream);
     kernels::add_inplace(hidden_states, ws_->ffn_output, batch * hidden_dim, stream);
 
@@ -505,10 +506,11 @@ Result<void> TransformerLayer::runLayer(half *hidden_states, KVCacheManager &kv_
     if (attn_result.isErr()) {
         return attn_result;
     }
-    kernels::add_inplace(hidden_states, ws_->attn_output, num_tokens * hidden_dim, stream);
+    kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
+                                 ws_->norm_output, num_tokens, hidden_dim, config_.rms_norm_eps,
+                                 stream);
 
     // FFN sublayer with residual: x = x + ffn(rms_norm(x))
-    rmsNorm(hidden_states, weights_.rms_ffn_weight, ws_->norm_output, num_tokens, stream);
     feedForward(ws_->norm_output, ws_->ffn_output, num_tokens, stream);
     kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * hidden_dim, stream);
 

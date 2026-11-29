@@ -247,6 +247,22 @@ flowchart LR
     style Compute fill:#00D4AA,stroke:#00C49A,color:#fff
 ```
 
+### Fused Residual Add + RMSNorm
+
+Decode 的每个 Transformer layer 中，attention output projection 后原本连续执行
+`add_inplace(hidden, attn_output)` 与 FFN 输入侧的 `rmsnorm`。当前实现提供
+`add_rmsnorm_inplace`，在同一 kernel 中先按原有 FP32-add + half-round 语义写回
+residual，再完成 RMS reduction 与归一化输出：
+
+```text
+hidden = hidden + attn_output
+norm_output = rmsnorm(hidden) * rms_ffn_weight
+```
+
+该融合只消除一次小 kernel 边界/launch，不改变数学语义；FFN residual add 到下一层
+attention RMSNorm 的跨层融合仍未做。RTX 4090 microbenchmark 见
+`../performance/results/2026-11-29-rtx4090-add-rmsnorm.md`。
+
 ### Warp Reduction
 
 ```cpp

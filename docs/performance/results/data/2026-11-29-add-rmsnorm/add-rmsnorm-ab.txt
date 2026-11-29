@@ -1,0 +1,5 @@
+batch=1 separate=0.00583 fused=0.00290 speedup=2.009x
+batch=4 separate=0.00571 fused=0.00291 speedup=1.960x
+batch=8 separate=0.00573 fused=0.00298 speedup=1.925x
+batch=64 separate=0.00564 fused=0.00294 speedup=1.917x
+batch=128 separate=0.00565 fused=0.00333 speedup=1.695x

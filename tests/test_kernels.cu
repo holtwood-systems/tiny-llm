@@ -184,6 +184,47 @@ TEST_F(RMSNormTest, InPlaceVersion) {
     });
 }
 
+TEST_F(RMSNormTest, FusedAddRMSNormMatchesSeparateKernels) {
+    int   batch_size = 3;
+    int   hidden_dim = 896;
+    float eps = 1e-6f;
+    int   total = batch_size * hidden_dim;
+
+    auto input = randomFP16(total, 0.25f, 42);
+    auto residual = randomFP16(total, 0.25f, 43);
+    auto weight = randomWeights(hidden_dim, 123);
+
+    DeviceBuffer<half> d_x_ref(total);
+    DeviceBuffer<half> d_x_fused(total);
+    DeviceBuffer<half> d_add(total);
+    DeviceBuffer<half> d_weight(hidden_dim);
+    DeviceBuffer<half> d_y_ref(total);
+    DeviceBuffer<half> d_y_fused(total);
+
+    d_x_ref.copyFromHost(input.data(), total);
+    d_x_fused.copyFromHost(input.data(), total);
+    d_add.copyFromHost(residual.data(), total);
+    d_weight.copyFromHost(weight.data(), hidden_dim);
+
+    add_inplace(d_x_ref.data(), d_add.data(), total);
+    rmsnorm(d_x_ref.data(), d_weight.data(), d_y_ref.data(), batch_size, hidden_dim, eps);
+    add_rmsnorm_inplace(d_x_fused.data(), d_add.data(), d_weight.data(), d_y_fused.data(),
+                        batch_size, hidden_dim, eps);
+    cudaDeviceSynchronize();
+
+    std::vector<half> x_ref(total), x_fused(total), y_ref(total), y_fused(total);
+    d_x_ref.copyToHost(x_ref.data(), total);
+    d_x_fused.copyToHost(x_fused.data(), total);
+    d_y_ref.copyToHost(y_ref.data(), total);
+    d_y_fused.copyToHost(y_fused.data(), total);
+    cudaDeviceSynchronize();
+
+    for (int i = 0; i < total; ++i) {
+        EXPECT_EQ(__half2float(x_ref[i]), __half2float(x_fused[i])) << "x mismatch at " << i;
+        EXPECT_EQ(__half2float(y_ref[i]), __half2float(y_fused[i])) << "y mismatch at " << i;
+    }
+}
+
 #if 0
 // Property-based tests
 // Feature: tiny-llm-inference-engine, Property 4: RMSNorm Output Properties
