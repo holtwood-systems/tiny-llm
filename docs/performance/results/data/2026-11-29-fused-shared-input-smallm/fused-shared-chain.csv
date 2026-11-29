@@ -1,0 +1,10 @@
+cmp,q_or_o_shared,bad,7166
+cmp,k,bad,0
+cmp,v,bad,0
+cmp,gate,bad,0
+cmp,up,bad,0
+round,0,separate,2.681262,fused,2.098317,speedup,1.278
+round,1,separate,2.546545,fused,2.099016,speedup,1.213
+round,2,separate,2.548122,fused,2.100245,speedup,1.213
+round,3,separate,2.547671,fused,2.100449,speedup,1.213
+round,4,separate,2.548408,fused,2.100286,speedup,1.213

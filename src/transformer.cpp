@@ -101,6 +101,28 @@ Result<int> resolveAttnSplitKv(int default_splits) {
     return Result<int>::ok(value < 2 ? 1 : static_cast<int>(value));
 }
 
+bool tryFusedQKVProjection(const TransformerWeights &weights, const half *x, half *q, half *k,
+                           half *v, int rows, int q_dim, int kv_dim, int hidden_dim,
+                           cudaStream_t stream) {
+    if (weights.wq.group_size != weights.wk.group_size ||
+        weights.wq.group_size != weights.wv.group_size) {
+        return false;
+    }
+    return kernels::w8a16_matmul3_same_input_transposed(
+        x, weights.wq.data_t, weights.wq.scales_t, q, q_dim, weights.wk.data_t,
+        weights.wk.scales_t, k, kv_dim, weights.wv.data_t, weights.wv.scales_t, v, kv_dim,
+        rows, hidden_dim, weights.wq.group_size, stream);
+}
+
+bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, half *gate,
+                              half *up, int rows, int intermediate_dim, int hidden_dim,
+                              cudaStream_t stream) {
+    if (weights.w1.group_size != weights.w3.group_size) return false;
+    return kernels::w8a16_matmul2_same_input_transposed(
+        x, weights.w1.data_t, weights.w1.scales_t, gate, intermediate_dim, weights.w3.data_t,
+        weights.w3.scales_t, up, intermediate_dim, rows, hidden_dim, weights.w1.group_size,
+        stream);
+}
 
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows,
                   int q_dim, int kv_dim, cudaStream_t stream) {
@@ -454,15 +476,18 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     // [batch, *] 批量；RoPE/scatter/attention 逐行保持序列隔离。
     rmsNorm(hidden_states, weights_.rms_att_weight, ws_->norm_output, batch, stream);
     const half *x = ws_->norm_output;
-    kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                          weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
-                          weights_.wq.group_size, stream);
-    kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                          weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
-                          weights_.wk.group_size, stream);
-    kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                          weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
-                          weights_.wv.group_size, stream);
+    if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
+                               kv_dim, hidden_dim, stream)) {
+        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+                              weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
+                              weights_.wq.group_size, stream);
+        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+                              weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
+                              weights_.wk.group_size, stream);
+        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+                              weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
+                              weights_.wv.group_size, stream);
+    }
     addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
     // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
     kernels::apply_rope_inplace_per_token_positions(
@@ -585,21 +610,25 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
 
     // Q projection: [num_tokens, hidden_dim] @ [hidden_dim, num_heads * head_dim]
     // 任务 C1：传转置布局（data_t/scales_t），M==1 decode 时走 coalesced 快路径。
-    kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                          weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
-                          hidden_dim, weights_.wq.group_size, stream);
+    if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
+                               num_heads * head_dim, num_kv_heads * head_dim, hidden_dim,
+                               stream)) {
+        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+                              weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
+                              hidden_dim, weights_.wq.group_size, stream);
 
-    // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
-    // head_dim]
-    kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                          weights_.wk.scales_t, ws_->k_buf, num_tokens, num_kv_heads * head_dim,
-                          hidden_dim, weights_.wk.group_size, stream);
+        // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
+        // head_dim]
+        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+                              weights_.wk.scales_t, ws_->k_buf, num_tokens, num_kv_heads * head_dim,
+                              hidden_dim, weights_.wk.group_size, stream);
 
-    // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
-    // head_dim]
-    kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                          weights_.wv.scales_t, ws_->v_buf, num_tokens, num_kv_heads * head_dim,
-                          hidden_dim, weights_.wv.group_size, stream);
+        // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
+        // head_dim]
+        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+                              weights_.wv.scales_t, ws_->v_buf, num_tokens, num_kv_heads * head_dim,
+                              hidden_dim, weights_.wv.group_size, stream);
+    }
 
     // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
     addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
@@ -663,15 +692,18 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
 
     // Q/K/V projection（与 attention() 完全一致，含 w8a16 transposed 快路径；
     // group_size 各用各的，见 attention() 内说明）
-    kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                          weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
-                          hidden_dim, weights_.wq.group_size, stream);
-    kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                          weights_.wk.scales_t, ws_->k_buf, num_tokens, kv_dim, hidden_dim,
-                          weights_.wk.group_size, stream);
-    kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                          weights_.wv.scales_t, ws_->v_buf, num_tokens, kv_dim, hidden_dim,
-                          weights_.wv.group_size, stream);
+    if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
+                               num_heads * head_dim, kv_dim, hidden_dim, stream)) {
+        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+                              weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
+                              hidden_dim, weights_.wq.group_size, stream);
+        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+                              weights_.wk.scales_t, ws_->k_buf, num_tokens, kv_dim, hidden_dim,
+                              weights_.wk.group_size, stream);
+        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+                              weights_.wv.scales_t, ws_->v_buf, num_tokens, kv_dim, hidden_dim,
+                              weights_.wv.group_size, stream);
+    }
 
     // Qwen2 系 attention bias（RoPE 之前加）
     addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
@@ -793,14 +825,17 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
     // output = (gate * up) @ w2
 
     // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-    kernels::w8a16_matmul(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
-                          weights_.w1.scales_t, ws_->ffn_gate, num_tokens, intermediate_dim,
-                          hidden_dim, weights_.w1.group_size, stream);
+    if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
+                                  intermediate_dim, hidden_dim, stream)) {
+        kernels::w8a16_matmul(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
+                              weights_.w1.scales_t, ws_->ffn_gate, num_tokens, intermediate_dim,
+                              hidden_dim, weights_.w1.group_size, stream);
 
-    // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-    kernels::w8a16_matmul(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
-                          weights_.w3.scales_t, ws_->ffn_up, num_tokens, intermediate_dim,
-                          hidden_dim, weights_.w3.group_size, stream);
+        // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
+        kernels::w8a16_matmul(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
+                              weights_.w3.scales_t, ws_->ffn_up, num_tokens, intermediate_dim,
+                              hidden_dim, weights_.w3.group_size, stream);
+    }
 
     // SiLU activation and element-wise multiply
     kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);

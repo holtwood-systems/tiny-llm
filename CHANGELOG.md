@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：batch decode small-M 路径融合共享输入的 Q/K/V 与 gate/up projection；M∈{2,4,8} 且转置布局/group_size 满足时输出与分开 small-M bitwise 一致，其他情况保留 fallback。RTX 4090 24 层冷权重 CUDA Graph 组合链 1.213×，合成大几何 FFI batch graph 3.082196→2.697708 ms/step（1.143×），未测真实 GGUF 端到端 TPOT。
 - 2026-11-29：归档 small-M W8A16 preload/vec4/split-warp 审计负证据：孤立热 cache kernel bench 曾显示 preload 最高约 1.23×，但 24 层不同权重 CUDA Graph 组合链与合成 FFI batch graph 均无收益且寄存器占用上升；生产 kernel 保持原样。证据见 `docs/performance/results/2026-11-29-rtx4090-smallm-preload-audit.md`。
 - 2026-11-29：修复 KV OOM 泄漏测试的并行假阳性：改用 KV pool 进程内 live-bytes 记账，不再用 device-wide `cudaMemGetInfo` 判断本进程泄漏。
 - 2026-11-29：batch decode 在 direct+split 且 block table/decode_len 连续布局下把逐行 split-KV attention 合并为 batched partial/combine；RTX 4090 B=8、24 层 CUDA Graph 孤立 attention 链最高 4.0×–4.8×；合成大几何 FFI batch graph step 4.107294→3.097828 ms（1.326×）。非连续布局保留逐行 fallback，未测真实模型端到端 TPOT。

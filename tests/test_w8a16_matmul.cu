@@ -686,6 +686,93 @@ TEST_F(W8A16MatMulTest, SmallMNonTemplateMValuesFallBack) {
     expectSmallMW8A16Matches(16, 512, 896, 128);
 }
 
+
+static void expectFusedSharedInputBitwise(int M) {
+    constexpr int K = 896;
+    constexpr int group_size = 128;
+    constexpr int n0 = 896;
+    constexpr int n1 = 128;
+    constexpr int n2 = 130; // 非 4-warp 对齐尾块
+    const int sr = K / group_size;
+
+    std::vector<half> input(static_cast<size_t>(M) * K);
+    std::mt19937 gen(20261129 + M);
+    std::uniform_real_distribution<float> id(-0.2f, 0.2f);
+    for (auto &v : input) v = __float2half(id(gen));
+    std::uniform_int_distribution<int> wd(-127, 127);
+    std::uniform_real_distribution<float> sd(0.005f, 0.05f);
+    auto make_w = [&](int n) {
+        std::vector<int8_t> w(static_cast<size_t>(n) * K);
+        for (auto &v : w) v = static_cast<int8_t>(wd(gen));
+        return w;
+    };
+    auto make_s = [&](int n) {
+        std::vector<half> x(static_cast<size_t>(n) * sr);
+        for (auto &v : x) v = __float2half(sd(gen));
+        return x;
+    };
+    auto w0 = make_w(n0), w1 = make_w(n1), w2 = make_w(n2);
+    auto s0 = make_s(n0), s1 = make_s(n1), s2 = make_s(n2);
+
+    DeviceBuffer<half> d_input(M * K);
+    DeviceBuffer<int8_t> dw0(n0 * K), dw1(n1 * K), dw2(n2 * K);
+    DeviceBuffer<half> ds0(n0 * sr), ds1(n1 * sr), ds2(n2 * sr);
+    DeviceBuffer<half> fo0(M * n0), fo1(M * n1), fo2(M * n2);
+    DeviceBuffer<half> ro0(M * n0), ro1(M * n1), ro2(M * n2);
+    d_input.copyFromHost(input.data(), M * K);
+    dw0.copyFromHost(w0.data(), n0 * K);
+    dw1.copyFromHost(w1.data(), n1 * K);
+    dw2.copyFromHost(w2.data(), n2 * K);
+    ds0.copyFromHost(s0.data(), n0 * sr);
+    ds1.copyFromHost(s1.data(), n1 * sr);
+    ds2.copyFromHost(s2.data(), n2 * sr);
+
+    ASSERT_TRUE(w8a16_matmul3_same_input_transposed(
+        d_input.data(), dw0.data(), ds0.data(), fo0.data(), n0, dw1.data(), ds1.data(), fo1.data(),
+        n1, dw2.data(), ds2.data(), fo2.data(), n2, M, K, group_size));
+    // 分开调用的转置 small-M 是参照；非转置指针在本路径不被读取，传入同一转置缓冲即可。
+    w8a16_matmul(d_input.data(), dw0.data(), ds0.data(), dw0.data(), ds0.data(), ro0.data(), M,
+                 n0, K, group_size);
+    w8a16_matmul(d_input.data(), dw1.data(), ds1.data(), dw1.data(), ds1.data(), ro1.data(), M,
+                 n1, K, group_size);
+    w8a16_matmul(d_input.data(), dw2.data(), ds2.data(), dw2.data(), ds2.data(), ro2.data(), M,
+                 n2, K, group_size);
+    cudaDeviceSynchronize();
+
+    auto check = [&](DeviceBuffer<half> &a, DeviceBuffer<half> &b, int n, const char *name) {
+        std::vector<half> x(M * n), y(M * n);
+        a.copyToHost(x.data(), M * n);
+        b.copyToHost(y.data(), M * n);
+        cudaDeviceSynchronize();
+        for (int i = 0; i < M * n; ++i) EXPECT_EQ(x[i], y[i]) << name << " diverged at " << i;
+    };
+    check(fo0, ro0, n0, "fused3 part0");
+    check(fo1, ro1, n1, "fused3 part1");
+    check(fo2, ro2, n2, "fused3 part2");
+
+    ASSERT_TRUE(w8a16_matmul2_same_input_transposed(d_input.data(), dw0.data(), ds0.data(),
+                                                    fo0.data(), n0, dw2.data(), ds2.data(),
+                                                    fo2.data(), n2, M, K, group_size));
+    cudaDeviceSynchronize();
+    check(fo0, ro0, n0, "fused2 part0");
+    check(fo2, ro2, n2, "fused2 part1");
+}
+
+TEST_F(W8A16MatMulTest, FusedSharedInputSmallMIsBitwiseIdentical) {
+    expectFusedSharedInputBitwise(2);
+    expectFusedSharedInputBitwise(4);
+    expectFusedSharedInputBitwise(8);
+}
+
+TEST_F(W8A16MatMulTest, FusedSharedInputRejectsUnsupportedM) {
+    constexpr int K = 128, N = 64, group_size = 64;
+    DeviceBuffer<half> input(3 * K), scales(N), out(3 * N);
+    DeviceBuffer<int8_t> weight(N * K);
+    EXPECT_FALSE(w8a16_matmul2_same_input_transposed(input.data(), weight.data(), scales.data(),
+                                                     out.data(), N, weight.data(), scales.data(),
+                                                     out.data(), N, 3, K, group_size));
+}
+
 TEST_F(W8A16MatMulTest, SmallMZeroAndExtremeInputs) {
     // 全零输入 → 全零输出；含 0/正负混合由上方随机分布覆盖
     int M = 4, N = 896, K = 896, group_size = 128;

@@ -38,6 +38,24 @@ void w8a16_matmul(const half *__restrict__ input,      // [M, K] FP16
                   half *__restrict__ output,           // [M, N] FP16
                   int M, int N, int K, int group_size, cudaStream_t stream = 0);
 
+
+// 共享输入的 small-M 融合投影（转置权重专用）。Q/K/V 或 gate/up 的每个输出列
+// 仍由一个 warp 按 small-M kernel 的同一 k 维顺序归约；只是把多个矩阵的列放入
+// 一个扁平 column space，以提高小 N 投影在 batch decode 中的并行度。
+// 返回 true 表示已发射 fused kernel；M 非 {2,4,8}、尺寸非法或任一转置指针缺失时
+// 返回 false，调用方必须保留逐投影 fallback。
+bool w8a16_matmul3_same_input_transposed(const half *input, const int8_t *weight0_t,
+                                         const half *scales0_t, half *output0, int n0,
+                                         const int8_t *weight1_t, const half *scales1_t,
+                                         half *output1, int n1, const int8_t *weight2_t,
+                                         const half *scales2_t, half *output2, int n2, int M,
+                                         int K, int group_size, cudaStream_t stream = 0);
+bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight0_t,
+                                         const half *scales0_t, half *output0, int n0,
+                                         const int8_t *weight1_t, const half *scales1_t,
+                                         half *output1, int n1, int M, int K, int group_size,
+                                         cudaStream_t stream = 0);
+
 // Reference implementation for testing (slower but correct)
 void w8a16_matmul_reference(const half *input, const int8_t *weight, const half *scales,
                             half *output, int M, int N, int K, int group_size,

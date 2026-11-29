@@ -396,6 +396,128 @@ __global__ void w8a16_matmul_smallm_transposed_kernel(const half *__restrict__ i
     }
 }
 
+
+struct W8A16SmallMOperand {
+    const int8_t *weight_t;
+    const half   *scales_t;
+    half         *output;
+    int           N;
+};
+
+template <int COUNT>
+struct W8A16SmallMOperands {
+    W8A16SmallMOperand ops[COUNT];
+};
+
+template <int MVAL, int COUNT>
+__global__ void w8a16_matmul_smallm_fused_transposed_kernel(
+    const half *__restrict__ input, W8A16SmallMOperands<COUNT> operands, int total_n, int K,
+    int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int flat_col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (flat_col >= total_n) return;
+
+    int base = 0;
+    int col = 0;
+    int out_n = 0;
+    const int8_t *weight_t = nullptr;
+    const half   *scales_t = nullptr;
+    half         *output = nullptr;
+#pragma unroll
+    for (int part = 0; part < COUNT; ++part) {
+        const int part_end = base + operands.ops[part].N;
+        if (flat_col < part_end && output == nullptr) {
+            col = flat_col - base;
+            out_n = operands.ops[part].N;
+            weight_t = operands.ops[part].weight_t;
+            scales_t = operands.ops[part].scales_t;
+            output = operands.ops[part].output;
+        }
+        base = part_end;
+    }
+    if (output == nullptr) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float      acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) acc[m] = 0.0f;
+
+    for (int k = lane; k < K; k += 32) {
+        const float w = static_cast<float>(weight_t[(size_t)col * K + k]) *
+                        __half2float(scales_t[(size_t)col * scale_rows + (k / group_size)]);
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) {
+            acc[m] += __half2float(input[(size_t)m * K + k]) * w;
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * out_n + col] = __float2half(sum);
+    }
+}
+
+template <int COUNT>
+static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, int M, int K,
+                              int group_size, cudaStream_t stream) {
+    if (input == nullptr || K <= 0 || group_size <= 0) return false;
+    int total_n = 0;
+    for (int i = 0; i < COUNT; ++i) {
+        if (ops[i].weight_t == nullptr || ops[i].scales_t == nullptr || ops[i].output == nullptr ||
+            ops[i].N <= 0) {
+            return false;
+        }
+        total_n += ops[i].N;
+    }
+
+    constexpr int WARPS_PER_BLOCK = 4;
+    dim3          block(WARPS_PER_BLOCK * 32);
+    dim3          grid((total_n + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    W8A16SmallMOperands<COUNT> operands{};
+    for (int i = 0; i < COUNT; ++i) operands.ops[i] = ops[i];
+
+    switch (M) {
+    case 2:
+        w8a16_matmul_smallm_fused_transposed_kernel<2, COUNT><<<grid, block, 0, stream>>>(
+            input, operands, total_n, K, group_size);
+        return true;
+    case 4:
+        w8a16_matmul_smallm_fused_transposed_kernel<4, COUNT><<<grid, block, 0, stream>>>(
+            input, operands, total_n, K, group_size);
+        return true;
+    case 8:
+        w8a16_matmul_smallm_fused_transposed_kernel<8, COUNT><<<grid, block, 0, stream>>>(
+            input, operands, total_n, K, group_size);
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool w8a16_matmul3_same_input_transposed(const half *input, const int8_t *weight0_t,
+                                         const half *scales0_t, half *output0, int n0,
+                                         const int8_t *weight1_t, const half *scales1_t,
+                                         half *output1, int n1, const int8_t *weight2_t,
+                                         const half *scales2_t, half *output2, int n2, int M,
+                                         int K, int group_size, cudaStream_t stream) {
+    const W8A16SmallMOperand ops[3] = {{weight0_t, scales0_t, output0, n0},
+                                       {weight1_t, scales1_t, output1, n1},
+                                       {weight2_t, scales2_t, output2, n2}};
+    return launchSmallMFused<3>(input, ops, M, K, group_size, stream);
+}
+
+bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight0_t,
+                                         const half *scales0_t, half *output0, int n0,
+                                         const int8_t *weight1_t, const half *scales1_t,
+                                         half *output1, int n1, int M, int K, int group_size,
+                                         cudaStream_t stream) {
+    const W8A16SmallMOperand ops[2] = {{weight0_t, scales0_t, output0, n0},
+                                       {weight1_t, scales1_t, output1, n1}};
+    return launchSmallMFused<2>(input, ops, M, K, group_size, stream);
+}
+
 void w8a16_matmul(const half *input, const int8_t *weight, const half *scales, half *output, int M,
                   int N, int K, int group_size, cudaStream_t stream) {
     w8a16_matmul(input, weight, scales, /*weight_t=*/nullptr, /*scales_t=*/nullptr, output, M, N, K,

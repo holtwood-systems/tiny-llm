@@ -1,0 +1,13 @@
+Note: Google Test filter = W8A16MatMulTest.FusedSharedInput*
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical (282 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM
+[       OK ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM (0 ms)
+[----------] 2 tests from W8A16MatMulTest (282 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (282 ms total)
+[  PASSED  ] 2 tests.

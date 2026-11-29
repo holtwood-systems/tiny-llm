@@ -280,6 +280,16 @@ v[r, c] += v_bias[c]
 RTX 4090 microbenchmark 见
 `../performance/results/2026-11-29-rtx4090-qkv-bias.md`。
 
+
+### Fused Shared-Input Small-M Projections
+
+batch decode 中 Q/K/V 共享同一份 RMSNorm 输入，gate/up 也共享同一份 FFN 输入。当前实现在
+M∈{2,4,8}、转置权重/scale 齐备且 group_size 一致时，分别用 fused3/fused2 small-M kernel
+把这些输出列放入一个扁平 column space；每个输出列仍由一个 warp 按原 small-M kernel 的
+k 维顺序归约，因此与分开调用 small-M kernel 的输出 bitwise 一致。group_size 不一致、M 非
+{2,4,8} 或缺少转置布局时保留逐投影 fallback。RTX 4090 证据见
+`../performance/results/2026-11-29-rtx4090-fused-shared-input-smallm.md`。
+
 ### Warp Reduction
 
 ```cpp
