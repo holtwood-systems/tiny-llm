@@ -1,0 +1,1 @@
+composite24 separate=0.23569 fused=0.12884 speedup=1.829x saving_per_layer_us=4.452

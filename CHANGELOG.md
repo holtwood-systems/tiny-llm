@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：补充 decode 小 kernel 组合链测量：四项融合后 24 层 CUDA Graph 孤立链 0.23569→0.12884 ms（1.829×，约 4.452 µs/layer）；该口径省略共同 GEMM/attention，不代表端到端 TPOT。
 - 2026-11-29：新增 `paged_gather_blocks_kv` host/device 变体，把 legacy paged 路径的 K/V gather 合并为一次 launch；RTX 4090 kernel pair 0.00566→0.00288 ms，24 层 graph 孤立链 0.04324→0.02116 ms。未测端到端 TPOT。
 - 2026-11-29：新增 `paged_scatter_blocks_kv` host/device 变体，把每层新 K/V 两次 paged
   scatter 合并为一次 kernel launch，并复用块表/位置索引计算；非法块 id 跳过语义不变。
