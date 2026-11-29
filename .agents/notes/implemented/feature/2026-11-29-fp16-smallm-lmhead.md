@@ -12,7 +12,7 @@ batch decode 的 FP16 LM head 已按 M=B 调用，但 `fp16_matmul_transposed_ro
 
 ## Evidence already collected
 
-RTX 4090 prototype，M=8,K=896：N=32768 时 0.200909→0.060570 ms（3.317×），N=65536 时 2.061414→0.237517 ms（8.679×），输出 bitwise bad=0。该 benchmark 仍有单形状局限，生产验证中确认合成 FFI bench vocab=64，不能反映真实大 vocab LM head；采纳依据限于 bitwise 测试与大 vocab kernel 证据。
+RTX 4090 prototype，M=8,K=896：N=32768 时 0.200909→0.060570 ms（3.317×），N=65536 时 2.061414→0.237517 ms（8.679×），输出 bitwise bad=0。大 vocab 合成 FFI batch graph（vocab=32768、B=8、24 层、hidden=896）在正/反序多轮测量中 median 约 1.012×–1.019×，但单轮重叠且个别配对方向反转，只支持弱正向、未观察到稳定退化；不支持把 kernel 级收益外推为 step 或端到端收益。采纳依据是 bitwise 等价、理论权重流量下降、kernel 级收益和未观察到集成退化。
 
 ## Alternatives considered
 
@@ -24,4 +24,4 @@ M=2/4/8 与逐行 transposed 输出 bitwise 一致；M=1、非模板 M、缺少�
 
 ## Consequences
 
-寄存器占用随 M 增加；因此只启用 M∈{2,4,8}。收益声明限于大 vocab FP16 LM head kernel，不外推端到端 TPOT；M=1、非模板 M、缺少转置权重仍走原路径。
+寄存器占用随 M 增加；因此只启用 M∈{2,4,8}。大 vocab kernel 收益明确，但合成 FFI batch graph 只提供约 1%–2% 且噪声重叠的弱正向信号，不外推端到端 TPOT；M=1、非模板 M、缺少转置权重仍走原路径。
