@@ -1,0 +1,15 @@
+[2026-11-29 06:50:14.127] [info] [63098] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:50:14.127] [info] [63098] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:50:14.187] [info] [63098] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:50:14.187] [info] [63098] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:50:14.187] [info] [63098] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:50:14.187] [info] [63098] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:50:14.187] [info] [63098] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:50:14.236] [info] [63098] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:50:14.236] [info] [63098] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:50:14.236] [info] [63098] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+==PROF== Connected to process 63098 (/root/realffi-profile-bench)
+==ERROR== ERR_NVGPUCTRPERM - The user does not have permission to access NVIDIA GPU Performance Counters on the target device 0. For instructions on enabling permissions and to get more information see https://developer.nvidia.com/ERR_NVGPUCTRPERM
+label,round,steps,total_ms,ms_per_step,checksum,batch_decode,ffi_graphs,paged_attention,splitkv
+profile_ncu,0,4,375.015696,93.753924,12538127652947351055,1,1,,
+==PROF== Disconnected from process 63098

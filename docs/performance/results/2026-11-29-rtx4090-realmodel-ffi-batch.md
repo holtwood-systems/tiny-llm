@@ -85,6 +85,7 @@
 3. `legacy` 与 `direct1` 的 checksum 相同但不同于默认 split=8，是不同 attention 数值路径的 canary；不能据此断定哪条路径错误。默认 split=8 的正确性依据是 split-KV oracle 容差、同 split 下 direct/legacy bitwise 门禁和 eager/graph 一致性。
 4. token checksum 只覆盖 greedy token，不覆盖完整 logits/probability distribution。本次 bug 另有合成模型测试比较完整概率分布，容差为 0。
 5. 初次重跑 final matrix 时曾漏设 `TLLM_BATCH_DECODE`，导致名义 row 组实际仍走默认 batch decode；该轮数据已丢弃。最终 CSV 的 `batch_decode` 列逐行确认配置生效。这也说明性能 matrix 必须把关键 env 回写进原始数据，不能只靠命令行注释。
+6. 远程机器没有 `nsys`；`ncu` 虽存在，但以 root 运行仍因 `ERR_NVGPUCTRPERM` 无法访问 GPU performance counters。已归档 `cudaProfilerStart/Stop` probe harness 与错误输出（`bench_ffi_real_profile.cu`、`ncu-probe.csv`）。因此本报告不做 kernel 级时间归因；后续若要分解 GEMM/attention/LM head，需要改用 CUDA events、CUPTI activity 或另一台允许 performance counters 的机器。
 
 ## 与同批正确性修复的关系
 
