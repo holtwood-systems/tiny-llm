@@ -8,7 +8,7 @@ batch decode 的 Q/K/V 与 gate/up 投影共享同一个输入，但原本作为
 
 ## Decision
 
-`w8a16_matmul3_same_input_transposed` 与 `w8a16_matmul2_same_input_transposed` 把 Q/K/V 或 gate/up 的列放入一个扁平 column space；一个 warp 仍负责一个输出列，并保持现有 small-M kernel 的 k 维乘加顺序。只在 M∈{2,4,8}、全部转置权重/scale 可用且 group_size 一致时启用；其他情况保留原有逐投影 dispatch。M=1、prefill 大 M 与非转置布局语义不变。
+`w8a16_matmul3_same_input_transposed` 与 `w8a16_matmul2_same_input_transposed` 把 Q/K/V 或 gate/up 的列放入一个扁平 column space；一个 warp 仍负责一个输出列，并保持现有 small-M kernel 的 k 维乘加顺序。只在 M∈{2,4,8}、全部转置权重/scale 可用且 group_size 一致时启用；其他情况保留原有逐投影 dispatch。M=1、prefill 大 M 与非转置布局语义不变；M=1 融合曾做 prototype，bitwise 可保持，但冷权重组合链收益不稳定且可低于 1.0，因此明确不启用。
 
 ## Evidence
 

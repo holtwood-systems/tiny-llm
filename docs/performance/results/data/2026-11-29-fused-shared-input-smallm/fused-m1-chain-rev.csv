@@ -1,0 +1,5 @@
+round,0,separate,1.812214,fused,1.190543,speedup,1.522
+round,1,separate,1.721897,fused,1.631928,speedup,1.055
+round,2,separate,1.708053,fused,1.802752,speedup,0.947
+round,3,separate,1.703813,fused,1.576387,speedup,1.081
+round,4,separate,2.050785,fused,1.632358,speedup,1.256
