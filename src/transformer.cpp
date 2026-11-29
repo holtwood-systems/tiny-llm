@@ -452,12 +452,9 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
         half                   *v_row = ws_->v_buf + static_cast<size_t>(r) * kv_dim;
         half                   *attn_row = ws_->attn_buf + static_cast<size_t>(r) * hidden_dim;
 
-        kernels::paged_scatter_blocks_dev(k_row, k_pool_layer, kv.block_table, 1,
-                                          d_rope_positions + r, kv.block_size, kv_dim,
-                                          kv.max_num_blocks, stream);
-        kernels::paged_scatter_blocks_dev(v_row, v_pool_layer, kv.block_table, 1,
-                                          d_rope_positions + r, kv.block_size, kv_dim,
-                                          kv.max_num_blocks, stream);
+        kernels::paged_scatter_blocks_kv_dev(k_row, k_pool_layer, v_row, v_pool_layer,
+                                             kv.block_table, 1, d_rope_positions + r,
+                                             kv.block_size, kv_dim, kv.max_num_blocks, stream);
         if (use_direct) {
             if (use_split) {
                 kernels::attention_decode_paged_splitkv(
@@ -473,12 +470,10 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
                                                 kv.visible_blocks, stream);
             }
         } else {
-            kernels::paged_gather_blocks_dev(kv.k_scratch, k_pool_layer, kv.block_table,
-                                             kv.decode_len, kv.block_size, kv_dim,
-                                             kv.max_num_blocks, kv.max_visible_tokens, stream);
-            kernels::paged_gather_blocks_dev(kv.v_scratch, v_pool_layer, kv.block_table,
-                                             kv.decode_len, kv.block_size, kv_dim,
-                                             kv.max_num_blocks, kv.max_visible_tokens, stream);
+            kernels::paged_gather_blocks_kv_dev(kv.k_scratch, k_pool_layer, kv.v_scratch,
+                                                v_pool_layer, kv.block_table, kv.decode_len,
+                                                kv.block_size, kv_dim, kv.max_num_blocks,
+                                                kv.max_visible_tokens, stream);
             if (use_split) {
                 kernels::attention_decode_splitkv(q_row, kv.k_scratch, kv.v_scratch, attn_row,
                                                   scale, config_.num_heads, config_.num_kv_heads,
@@ -704,17 +699,14 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
         // decode graph 路径（position_dev 非空）可见长度从 device int 读，
         // grid 按 max_visible_tokens 满配发射；prefill / 非 graph 走 host 路径。
         if (kv.position_dev != nullptr && kv.decode_len != nullptr) {
-            kernels::paged_gather_blocks_dev(kv.k_scratch, k_pool_layer, kv.block_table,
-                                             kv.decode_len, kv.block_size, kv_dim,
-                                             kv.max_num_blocks, kv.max_visible_tokens, stream);
-            kernels::paged_gather_blocks_dev(kv.v_scratch, v_pool_layer, kv.block_table,
-                                             kv.decode_len, kv.block_size, kv_dim,
-                                             kv.max_num_blocks, kv.max_visible_tokens, stream);
+            kernels::paged_gather_blocks_kv_dev(kv.k_scratch, k_pool_layer, kv.v_scratch,
+                                                v_pool_layer, kv.block_table, kv.decode_len,
+                                                kv.block_size, kv_dim, kv.max_num_blocks,
+                                                kv.max_visible_tokens, stream);
         } else {
-            kernels::paged_gather_blocks(kv.k_scratch, k_pool_layer, kv.block_table, visible,
-                                         kv.block_size, kv_dim, kv.max_num_blocks, stream);
-            kernels::paged_gather_blocks(kv.v_scratch, v_pool_layer, kv.block_table, visible,
-                                         kv.block_size, kv_dim, kv.max_num_blocks, stream);
+            kernels::paged_gather_blocks_kv(kv.k_scratch, k_pool_layer, kv.v_scratch, v_pool_layer,
+                                            kv.block_table, visible, kv.block_size, kv_dim,
+                                            kv.max_num_blocks, stream);
         }
         if (is_decode) {
             // decode：单 query 对已 gather 的可见 K/V；可见长度由 device int 提供

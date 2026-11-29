@@ -135,6 +135,55 @@ __global__ void paged_scatter_blocks_kv_dev_kernel(const half *__restrict__ src_
     pool_v[dst] = src_v[idx];
 }
 
+__global__ void paged_gather_blocks_kv_kernel(half *__restrict__ dst_k,
+                                              const half *__restrict__ pool_k,
+                                              half *__restrict__ dst_v,
+                                              const half *__restrict__ pool_v,
+                                              const int *__restrict__ block_table,
+                                              int visible_tokens, int block_size, int chunk_dim,
+                                              int max_num_blocks) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= visible_tokens * chunk_dim) return;
+    int t = idx / chunk_dim;
+    int c = idx - t * chunk_dim;
+    int b = t / block_size;
+    int block_id = block_table[b];
+    if (block_id < 0 || block_id >= max_num_blocks) {
+        dst_k[idx] = __float2half(0.0f);
+        dst_v[idx] = __float2half(0.0f);
+        return;
+    }
+    int within = t - b * block_size;
+    const size_t src = ((size_t)block_id * block_size + within) * chunk_dim + c;
+    dst_k[idx] = pool_k[src];
+    dst_v[idx] = pool_v[src];
+}
+
+__global__ void paged_gather_blocks_kv_dev_kernel(half *__restrict__ dst_k,
+                                                  const half *__restrict__ pool_k,
+                                                  half *__restrict__ dst_v,
+                                                  const half *__restrict__ pool_v,
+                                                  const int *__restrict__ block_table,
+                                                  const int *__restrict__ visible_dev,
+                                                  int block_size, int chunk_dim,
+                                                  int max_num_blocks) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= (*visible_dev) * chunk_dim) return;
+    int t = idx / chunk_dim;
+    int c = idx - t * chunk_dim;
+    int b = t / block_size;
+    int block_id = block_table[b];
+    if (block_id < 0 || block_id >= max_num_blocks) {
+        dst_k[idx] = __float2half(0.0f);
+        dst_v[idx] = __float2half(0.0f);
+        return;
+    }
+    int within = t - b * block_size;
+    const size_t src = ((size_t)block_id * block_size + within) * chunk_dim + c;
+    dst_k[idx] = pool_k[src];
+    dst_v[idx] = pool_v[src];
+}
+
 } // namespace
 
 void paged_scatter_blocks(const half *src, half *pool, const int *block_table, int num_tokens,
@@ -223,6 +272,33 @@ void paged_scatter_blocks_kv_dev(const half *src_k, half *pool_k, const half *sr
     const int block = 256;
     paged_scatter_blocks_kv_dev_kernel<<<(total + block - 1) / block, block, 0, stream>>>(
         src_k, pool_k, src_v, pool_v, block_table, num_tokens, position_dev, block_size, chunk_dim,
+        max_num_blocks);
+}
+
+void paged_gather_blocks_kv(half *dst_k, const half *pool_k, half *dst_v, const half *pool_v,
+                            const int *block_table, int visible_tokens, int block_size,
+                            int chunk_dim, int max_num_blocks, cudaStream_t stream) {
+    if (dst_k == nullptr || pool_k == nullptr || dst_v == nullptr || pool_v == nullptr ||
+        block_table == nullptr || visible_tokens <= 0 || block_size <= 0 || chunk_dim <= 0 ||
+        max_num_blocks <= 0) return;
+    const int total = visible_tokens * chunk_dim;
+    const int block = 256;
+    paged_gather_blocks_kv_kernel<<<(total + block - 1) / block, block, 0, stream>>>(
+        dst_k, pool_k, dst_v, pool_v, block_table, visible_tokens, block_size, chunk_dim,
+        max_num_blocks);
+}
+
+void paged_gather_blocks_kv_dev(half *dst_k, const half *pool_k, half *dst_v, const half *pool_v,
+                                const int *block_table, const int *visible_dev, int block_size,
+                                int chunk_dim, int max_num_blocks, int max_visible_tokens,
+                                cudaStream_t stream) {
+    if (dst_k == nullptr || pool_k == nullptr || dst_v == nullptr || pool_v == nullptr ||
+        block_table == nullptr || visible_dev == nullptr || block_size <= 0 || chunk_dim <= 0 ||
+        max_num_blocks <= 0 || max_visible_tokens <= 0) return;
+    const int total = max_visible_tokens * chunk_dim;
+    const int block = 256;
+    paged_gather_blocks_kv_dev_kernel<<<(total + block - 1) / block, block, 0, stream>>>(
+        dst_k, pool_k, dst_v, pool_v, block_table, visible_dev, block_size, chunk_dim,
         max_num_blocks);
 }
 

@@ -1684,6 +1684,24 @@ TEST(PagedKvTest, PagedScatterKVMatchesSeparateKernels) {
     }
 }
 
+TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    const int block_size=16, chunk_dim=128, visible_tokens=17, pool_blocks=8;
+    const std::vector<int> block_table={3,7};
+    const int n=visible_tokens*chunk_dim, pool_n=pool_blocks*block_size*chunk_dim;
+    const std::vector<half> src_k=randomFp16(pool_n,23),src_v=randomFp16(pool_n,29);
+    DeviceBuffer<half> pk(pool_n),pv(pool_n),kr(n),vr(n),kf(n),vf(n);
+    DeviceBuffer<int> bt(block_table.size());
+    pk.copyFromHost(src_k.data(),pool_n);pv.copyFromHost(src_v.data(),pool_n);bt.copyFromHost(block_table.data(),block_table.size());
+    kernels::paged_gather_blocks(kr.data(),pk.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
+    kernels::paged_gather_blocks(vr.data(),pv.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
+    kernels::paged_gather_blocks_kv(kf.data(),pk.data(),vf.data(),pv.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
+    cudaDeviceSynchronize();
+    std::vector<half> ark(n),akf(n),arv(n),avf(n);
+    kr.copyToHost(ark.data(),n);kf.copyToHost(akf.data(),n);vr.copyToHost(arv.data(),n);vf.copyToHost(avf.data(),n);cudaDeviceSynchronize();
+    for(int i=0;i<n;i++){EXPECT_EQ(__half2float(ark[i]),__half2float(akf[i]));EXPECT_EQ(__half2float(arv[i]),__half2float(avf[i]));}
+}
+
 TEST(PagedKvTest, PagedGatherPartialVisibility) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     const int              block_size = 16;

@@ -1,0 +1,2 @@
+pair separate=0.00566 fused=0.00288 speedup=1.968x
+graph24 separate=0.04324 fused=0.02116 speedup=2.044x saving_per_layer_us=0.920

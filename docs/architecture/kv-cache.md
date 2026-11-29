@@ -231,7 +231,9 @@ optional device `decode_len` (decode-only; `nullptr` for prefill).
   same block-id calculation once and writes both K and V in one launch; the
   single-tensor entry points remain available for tests and other callers.
 - `paged_gather_blocks` reads the visible range `[visible_tokens, kv_dim]`
-  back into scratch for the attention kernel.
+  back into scratch for the attention kernel. The transformer legacy path uses
+  `paged_gather_blocks_kv` / `_dev` to read K and V in one launch with one
+  block-table index calculation; direct attention skips gather entirely.
 - Both take `max_num_blocks` and **guard the block-id range**: ids outside
   `[0, max_num_blocks)` are skipped on scatter and written as 0 on gather,
   so a corrupt block table can no longer cause illegal-address faults that

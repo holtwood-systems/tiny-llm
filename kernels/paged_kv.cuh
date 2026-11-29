@@ -43,5 +43,13 @@ void paged_scatter_blocks_kv_dev(const half *src_k, half *pool_k, const half *sr
                                  const int *position_dev, int block_size, int chunk_dim,
                                  int max_num_blocks, cudaStream_t stream = 0);
 
+void paged_gather_blocks_kv(half *dst_k, const half *pool_k, half *dst_v, const half *pool_v,
+                            const int *block_table, int visible_tokens, int block_size,
+                            int chunk_dim, int max_num_blocks, cudaStream_t stream = 0);
+void paged_gather_blocks_kv_dev(half *dst_k, const half *pool_k, half *dst_v, const half *pool_v,
+                                const int *block_table, const int *visible_dev, int block_size,
+                                int chunk_dim, int max_num_blocks, int max_visible_tokens,
+                                cudaStream_t stream = 0);
+
 } // namespace kernels
 } // namespace tiny_llm
