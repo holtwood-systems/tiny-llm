@@ -80,7 +80,7 @@
 
 ## 解释与边界
 
-1. 这是真实 GGUF 的 FFI decode 口径，比合成 GGUF 更接近生产，但仍不是 serving 端到端：固定 B=8、固定长度、无调度器、无请求到达分布、无 logprobs 输出。
+1. 这是真实 GGUF 的 FFI decode 口径，比合成 GGUF 更接近生产，但仍不是 serving 端到端：固定 B=8、固定长度、无调度器、无请求到达分布、无 logprobs 输出。**serving 闭环对照证据已存在**：paged-serving 在同机型、同模型、当前 HEAD 的四臂 closed-loop 矩阵（`benchmarks/serving/results/2026-11-29-RTX4090-current-dev13/report.md`）显示 graph-batch/graph-scalar 吞吐 c8 +88.3%——方向与 FFI 一致、幅度收窄，符合"serving 含 prefill/调度/采样/HTTP 等批量路径外开销"的预期；两者口径不同，不能互相换算。
 2. `batch_graph` 相对 `batch_eager` 只有约 1.055×，因为 batch 路径已经把大量逐行 GEMM/attention 合并，剩余 launch 开销小于 row-wise 路径；row-wise graph 的 1.140×不代表 batch graph 的收益上限。
 3. `legacy` 与 `direct1` 的 checksum 相同但不同于默认 split=8，是不同 attention 数值路径的 canary；不能据此断定哪条路径错误。默认 split=8 的正确性依据是 split-KV oracle 容差、同 split 下 direct/legacy bitwise 门禁和 eager/graph 一致性。
 4. token checksum 只覆盖 greedy token，不覆盖完整 logits/probability distribution。本次 bug 另有合成模型测试比较完整概率分布，容差为 0。
