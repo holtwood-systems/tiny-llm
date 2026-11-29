@@ -1,0 +1,10 @@
+base,r1,replays,50,total_ms,134.676483,ms_per_replay,2.693530,us_per_layer,112.230
+preload,r1,replays,50,total_ms,132.407303,ms_per_replay,2.648146,us_per_layer,110.339
+base,r2,replays,50,total_ms,135.436295,ms_per_replay,2.708726,us_per_layer,112.864
+preload,r2,replays,50,total_ms,136.005630,ms_per_replay,2.720113,us_per_layer,113.338
+base,r3,replays,50,total_ms,135.451645,ms_per_replay,2.709033,us_per_layer,112.876
+preload,r3,replays,50,total_ms,135.691238,ms_per_replay,2.713825,us_per_layer,113.076
+base,r4,replays,50,total_ms,133.610489,ms_per_replay,2.672210,us_per_layer,111.342
+preload,r4,replays,50,total_ms,136.022018,ms_per_replay,2.720440,us_per_layer,113.352
+base,r5,replays,50,total_ms,134.510590,ms_per_replay,2.690212,us_per_layer,112.092
+preload,r5,replays,50,total_ms,136.004517,ms_per_replay,2.720090,us_per_layer,113.337

@@ -1,0 +1,14 @@
+BASE
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi8EEEvPK6__halfPKaS4_PS2_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi4EEEvPK6__halfPKaS4_PS2_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi2EEEvPK6__halfPKaS4_PS2_iii:
+  REG:37 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0
+PRELOAD
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi8EEEvPK6__halfPKaS4_PS2_iii:
+  REG:44 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi4EEEvPK6__halfPKaS4_PS2_iii:
+  REG:43 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels37w8a16_matmul_smallm_transposed_kernelILi2EEEvPK6__halfPKaS4_PS2_iii:
+  REG:39 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:396 TEXTURE:0 SURFACE:0 SAMPLER:0

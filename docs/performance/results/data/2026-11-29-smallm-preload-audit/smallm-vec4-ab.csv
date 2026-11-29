@@ -1,0 +1,4 @@
+qo,N896,K896,old_ms,0.009006,vec4_ms,0.008730,speedup,1.032,maxdiff,0.00049
+kv,N128,K896,old_ms,0.008387,vec4_ms,0.008079,speedup,1.038,maxdiff,0.00098
+gateup,N4864,K896,old_ms,0.014746,vec4_ms,0.014209,speedup,1.038,maxdiff,0.00781
+down,N896,K4864,old_ms,0.039127,vec4_ms,0.037622,speedup,1.040,maxdiff,0.00391
