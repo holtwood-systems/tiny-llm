@@ -26,8 +26,8 @@ namespace {
 //             它不可达也不可测（smem 上限需要 head_dim > 7800 才触发）。保留该取值
 //             是为了将来出现真实可达的支持边界时不必改调用方。
 //
-// 默认（未设置）= legacy：设计包 §11 规定先默认 legacy，PR-5 的三路 benchmark 通过后
-// 再改 auto。**因此本 PR 不改变生产默认行为。**
+// 默认（未设置）= direct（auto 当前等价 direct）：RTX 4090/5070 Ti sweep 后，
+// direct+splitkv=8 相对 legacy 单遍在全测量 shape 更快。显式 legacy 仍是回退路径。
 //
 // 不做进程级缓存：每次调用解析（约 20 ns，无堆分配），使 setenv 在测试中即时生效，
 // 无需为测试暴露 reset seam。该解析只在 paged 路径上执行。
@@ -56,7 +56,7 @@ void warnLegacyOnce() {
 Result<PagedAttentionMode> resolvePagedAttentionMode() {
     const char *raw = std::getenv("TLLM_PAGED_ATTENTION");
     if (raw == nullptr || *raw == '\0') {
-        return Result<PagedAttentionMode>::ok(PagedAttentionMode::Legacy);
+        return Result<PagedAttentionMode>::ok(PagedAttentionMode::Direct);
     }
     if (asciiIEquals(raw, "legacy")) {
         warnLegacyOnce();
@@ -73,17 +73,17 @@ Result<PagedAttentionMode> resolvePagedAttentionMode() {
 // ── split-KV decode 的开关（TLLM-ATTN-SPLITKV）──────────────────────────────
 //
 // TLLM_ATTN_SPLITKV = <num_splits>：
-//   未设置 / 空 / 0 / 1  → 走**单遍入口**，与今天逐位相同，且不额外多一次 combine launch；
+//   未设置 / 空 → 使用调用方给定默认；0 / 1 → 走**单遍入口**，与今天逐位相同，且不额外多一次 combine launch；
 //   2 .. kAttnMaxSplits  → 走 split-KV 入口（partial 写 ws_->attn_partial）。
 // 其它取值（非数字、超过上界）显式报错，不静默回退（G5）。
 //
 // 只接受纯十进制数字：strtol 的宽松解析（"8abc"、" 8"、"+8"）会把拼写错误当成合法值吞掉。
 // 每次调用解析（约 20 ns、无堆分配），使 setenv 在测试中即时生效、无需为测试暴露 reset
 // seam；partial 缓冲按 kAttnMaxSplits 预分配，因此运行中改值不会越界。
-Result<int> resolveAttnSplitKv() {
+Result<int> resolveAttnSplitKv(int default_splits) {
     const char *raw = std::getenv("TLLM_ATTN_SPLITKV");
     if (raw == nullptr || *raw == '\0') {
-        return Result<int>::ok(1);
+        return Result<int>::ok(default_splits);
     }
     for (const char *p = raw; *p != '\0'; ++p) {
         if (*p < '0' || *p > '9') {
@@ -413,11 +413,11 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     if (mode_result.isErr()) {
         return Result<void>::err(mode_result.error());
     }
-    const auto split_result = resolveAttnSplitKv();
+    const bool use_direct = mode_result.value() == PagedAttentionMode::Direct;
+    const auto split_result = resolveAttnSplitKv(use_direct ? 8 : 1);
     if (split_result.isErr()) {
         return Result<void>::err(split_result.error());
     }
-    const bool use_direct = mode_result.value() == PagedAttentionMode::Direct;
     const bool use_split = split_result.value() > 1;
     const int  num_splits = split_result.value();
     const float scale = 1.0f / std::sqrt(static_cast<float>(config_.head_dim));
@@ -670,7 +670,7 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
 
     // split-KV 开关（TLLM-ATTN-SPLITKV）；非法取值同样在入口显式失败。
     // 只作用于 decode：prefill 的并行轴是 query 位置，不在本设计范围。
-    const auto split_result = resolveAttnSplitKv();
+    const auto split_result = resolveAttnSplitKv(use_direct ? 8 : 1);
     if (split_result.isErr()) {
         TLLM_ERROR("attentionPaged: {}", split_result.error());
         return Result<void>::err(split_result.error());

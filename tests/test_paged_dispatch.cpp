@@ -401,15 +401,15 @@ class PagedDispatchTest : public ::testing::Test {
     }
 };
 
-// ── 默认（未设置）必须是 legacy：scratch 被 gather 写入 ─────────────────────
-TEST_F(PagedDispatchTest, DefaultModeIsLegacySoGatherRuns) {
+// ── 默认（未设置）必须是 direct：scratch 不被 gather 写入 ─────────────────────
+TEST_F(PagedDispatchTest, DefaultModeIsDirectSoGatherIsSkipped) {
     ScopedEnv env("TLLM_PAGED_ATTENTION", nullptr);
     Fixture   f;
     buildFixture(f);
     poisonScratch(f);
     runDecode(f, f.hidden_a, 0);
-    EXPECT_FALSE(scratchAllSentinel(f))
-        << "默认应当是 legacy（设计包 §11），因此 gather 必须写过 scratch";
+    EXPECT_TRUE(scratchAllSentinel(f))
+        << "默认应当是 direct/auto，因此 gather 不得写 scratch";
     freeModel(f);
 }
 
@@ -552,8 +552,8 @@ std::vector<half> decodeWith(const char *mode, const char *split, BuildFn &&run)
 
 } // namespace
 
-// 未设置 / "0" / "1" 都必须走**单遍入口**，三者逐位相同（且与开关引入前一致）。
-TEST_F(PagedDispatchTest, SplitKvOffByDefaultAndSingleSplitIsTheSinglePassPath) {
+// "0" / "1" 必须走**单遍入口**且逐位相同；未设置默认是 8，不与单遍逐位绑定。
+TEST_F(PagedDispatchTest, SplitKvZeroAndOneUseTheSinglePassPath) {
     auto decode = [&](const char *split) {
         ScopedEnv split_env("TLLM_ATTN_SPLITKV", split);
         Fixture   f;
@@ -563,12 +563,31 @@ TEST_F(PagedDispatchTest, SplitKvOffByDefaultAndSingleSplitIsTheSinglePassPath) 
         return out;
     };
 
-    const auto unset = decode(nullptr);
     const auto zero = decode("0");
     const auto one = decode("1");
 
-    EXPECT_TRUE(bitwiseEqual(unset, zero)) << maxAbsDiff(unset, zero);
-    EXPECT_TRUE(bitwiseEqual(unset, one)) << maxAbsDiff(unset, one);
+    EXPECT_TRUE(bitwiseEqual(zero, one)) << maxAbsDiff(zero, one);
+}
+
+// 默认 direct 使用 split=8；显式 legacy 在未设置 split 时仍保持单遍回退。
+TEST_F(PagedDispatchTest, DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass) {
+    auto decode = [&](const char *mode, const char *split) {
+        ScopedEnv mode_env("TLLM_PAGED_ATTENTION", mode);
+        ScopedEnv split_env("TLLM_ATTN_SPLITKV", split);
+        Fixture   f;
+        buildFixture(f);
+        auto out = runDecode(f, f.hidden_a, 0);
+        freeModel(f);
+        return out;
+    };
+
+    const auto unset = decode(nullptr, nullptr);
+    const auto direct8 = decode("direct", "8");
+    EXPECT_TRUE(bitwiseEqual(unset, direct8)) << maxAbsDiff(unset, direct8);
+
+    const auto legacy_unset = decode("legacy", nullptr);
+    const auto legacy1 = decode("legacy", "1");
+    EXPECT_TRUE(bitwiseEqual(legacy_unset, legacy1)) << maxAbsDiff(legacy_unset, legacy1);
 }
 
 // 非法取值显式失败，不静默回退（G5）——包括非数字、带尾字符、超上界。

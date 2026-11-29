@@ -245,29 +245,34 @@ The paged decode step supports two addressing strategies behind the
 `TLLM_PAGED_ATTENTION` environment switch (`auto | legacy | direct`,
 case-insensitive; unparsable values fail loudly):
 
-- `legacy` (default): gather the visible window to contiguous scratch via
-  `paged_gather_blocks`, then run `attention_decode`.
-- `direct` / `auto` (equivalent today): `attention_decode_paged` reads K/V
-  directly from the pool through the block table and skips both gathers.
-  Visible length travels as a device `int`, so the launch path stays
-  CUDA-Graph-capturable.
+- `legacy`: gather the visible window to contiguous scratch via
+  `paged_gather_blocks`, then run `attention_decode`. This remains the explicit
+  rollback path.
+- `direct` / `auto` (equivalent today, and the default when the variable is
+  unset): `attention_decode_paged` reads K/V directly from the pool through
+  the block table and skips both gathers. Visible length travels as a device
+  `int`, so the launch path stays CUDA-Graph-capturable.
 
-`direct` is **bitwise-identical** to `legacy` at kernel, layer, and C-ABI
-levels (`tests/test_paged_direct.cpp`, `tests/test_paged_dispatch.cpp`,
-`tests/test_ffi_paged_dispatch.cpp`). Performance is context-dependent:
-the archived three-way kernel benchmark
-([2026-09-14-rtx5070ti-dpa](../performance/results/2026-09-14-rtx5070ti-dpa.md))
-showed `direct` faster only at `visible_tokens <= 128` and slower at long
-windows (up to ~15% at S=2048), so the default remains `legacy` — the
-§10/§11 default flip was explicitly not triggered.
+At the same `num_splits`, `direct` is **bitwise-identical** to `legacy` at
+kernel, layer, and C-ABI levels (`tests/test_paged_direct.cpp`,
+`tests/test_paged_dispatch.cpp`, `tests/test_ffi_paged_dispatch.cpp`).
 
-An optional split-KV decode (`TLLM_ATTN_SPLITKV = 2..32`, default off)
-partitions the visible window across blocks and combines partials; it applies
-to both `legacy` (post-gather) and `direct` addressing. The archived sweep
-([2026-09-15-rtx5070ti-splitkv](../performance/results/2026-09-15-rtx5070ti-splitkv.md))
-measured `direct_splitkv@16` ~6x faster than single-pass `direct` at
-`visible=2048` but up to ~1.9x slower at `visible <= 129` (fixed combine
-overhead), and there is no host-side adaptive trigger, so it stays opt-in.
+Split-KV decode (`TLLM_ATTN_SPLITKV = 2..32`) partitions the visible window
+across blocks and combines partials. When the variable is unset, the default
+is 8 for `direct`/`auto` and 1 for explicit `legacy`, so setting
+`TLLM_PAGED_ATTENTION=legacy` remains a single-step rollback to the old
+addressing and old single-pass numerics. Explicit split values apply to both
+addressing modes.
+
+The archived RTX 4090 sweep
+([2026-11-29-rtx4090-dpa](../performance/results/2026-11-29-rtx4090-dpa.md))
+shows why the default is the combination rather than either knob alone:
+single-pass `direct` is faster in short windows but not long windows, while
+`direct_splitkv@8` is faster than legacy single-pass across the measured
+matrix (about 1.37x–4.83x) and has lower fixed overhead than split 16.
+Split values above 1 change fp32 reduction order; they are validated by the
+split-KV oracle tolerance rather than promised bitwise equality with the old
+single-pass path.
 
 All numbers above are **kernel-level** evidence only; no serving-level
 TTFT/TPOT claim is made. The FFI-level equivalence gate
