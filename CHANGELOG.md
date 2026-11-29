@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：归档 RTX 4090 paged decode attention kernel sweep：direct 单遍短窗口快于 legacy、长窗口略慢；`direct_splitkv=16` 长窗口显著更快。默认配置未改变。
 - 2026-11-29：补充 decode 小 kernel 组合链测量：四项融合后 24 层 CUDA Graph 孤立链 0.23569→0.12884 ms（1.829×，约 4.452 µs/layer）；该口径省略共同 GEMM/attention，不代表端到端 TPOT。
 - 2026-11-29：新增 `paged_gather_blocks_kv` host/device 变体，把 legacy paged 路径的 K/V gather 合并为一次 launch；RTX 4090 kernel pair 0.00566→0.00288 ms，24 层 graph 孤立链 0.04324→0.02116 ms。未测端到端 TPOT。
 - 2026-11-29：新增 `paged_scatter_blocks_kv` host/device 变体，把每层新 K/V 两次 paged
