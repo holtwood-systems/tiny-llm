@@ -122,6 +122,33 @@ __global__ void fp16_matmul_transposed_rows_kernel(const half *__restrict__ inpu
     }
 }
 
+
+// FP16 small-M 转置快路径：一个 warp 负责一个输出列，寄存器持有 M 个行累加器；
+// weight_t[col,k] 每 lane 只读一次并摊薄到 M 行。每行仍按与原 rows kernel 相同
+// 的 lane-k 顺序归约，因此输出 bitwise 一致。
+template <int MVAL>
+__global__ void fp16_matmul_smallm_transposed_kernel(const half *__restrict__ input,
+                                                     const half *__restrict__ weight_t,
+                                                     half *__restrict__ output, int N, int K) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+    const int lane = threadIdx.x & 31;
+    float acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) acc[m] = 0.0f;
+    for (int k = lane; k < K; k += 32) {
+        const float w = __half2float(weight_t[(size_t)col * K + k]);
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) acc[m] += __half2float(input[(size_t)m * K + k]) * w;
+    }
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * N + col] = __float2half(sum);
+    }
+}
+
 void fp16_matmul(const half *input, const half *weight, half *output, int M, int N, int K,
                  cudaStream_t stream) {
     fp16_matmul(input, weight, /*weight_t=*/nullptr, output, M, N, K, stream);
@@ -137,6 +164,23 @@ void fp16_matmul(const half *input, const half *weight, const half *weight_t, ha
     dim3          block(WARPS_PER_BLOCK * 32);
     dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK, M);
     if (weight_t != nullptr) {
+        dim3 smallm_grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+        switch (M) {
+        case 2:
+            fp16_matmul_smallm_transposed_kernel<2><<<smallm_grid, block, 0, stream>>>(
+                input, weight_t, output, N, K);
+            return;
+        case 4:
+            fp16_matmul_smallm_transposed_kernel<4><<<smallm_grid, block, 0, stream>>>(
+                input, weight_t, output, N, K);
+            return;
+        case 8:
+            fp16_matmul_smallm_transposed_kernel<8><<<smallm_grid, block, 0, stream>>>(
+                input, weight_t, output, N, K);
+            return;
+        default:
+            break;
+        }
         fp16_matmul_transposed_rows_kernel<<<grid, block, 0, stream>>>(input, weight_t, output, M,
                                                                        N, K);
         return;

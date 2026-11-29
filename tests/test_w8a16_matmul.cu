@@ -842,6 +842,27 @@ TEST_F(W8A16MatMulTest, TransposedFastPathFallsBackWithoutBuffers) {
     }
 }
 
+
+TEST_F(W8A16MatMulTest, Fp16SmallMRowsAreBitwiseIdenticalToM1Rows) {
+    constexpr int M = 4, K = 896, N = 1024;
+    auto input = randomFP16(M, K);
+    auto weight_t = randomFP16(N, K); // transposed layout [N,K]
+    std::vector<half> weight(static_cast<size_t>(K) * N); // 非转置路径本测试不读
+    DeviceBuffer<half> di(M * K), dwt(N * K), dw(K * N), out(M * N), rows(M * N);
+    di.copyFromHost(input.data(), M * K);
+    dwt.copyFromHost(weight_t.data(), N * K);
+    dw.copyFromHost(weight.data(), K * N);
+    fp16_matmul(di.data(), dw.data(), dwt.data(), out.data(), M, N, K);
+    for (int r = 0; r < M; ++r)
+        fp16_matmul(di.data() + r * K, dw.data(), dwt.data(), rows.data() + r * N, 1, N, K);
+    cudaDeviceSynchronize();
+    std::vector<half> a(M * N), b(M * N);
+    out.copyToHost(a.data(), M * N);
+    rows.copyToHost(b.data(), M * N);
+    cudaDeviceSynchronize();
+    for (int i = 0; i < M * N; ++i) EXPECT_EQ(a[i], b[i]) << "fp16 small-M diverged at " << i;
+}
+
 // fp16_matmul 转置快路径：与旧 m1 路径一致（bitwise，同一归约顺序）。
 TEST_F(W8A16MatMulTest, Fp16MatmulTransposedMatchesUntransposed) {
     int M = 1, K = 128, N = 1024;

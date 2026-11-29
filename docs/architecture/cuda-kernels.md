@@ -281,6 +281,10 @@ RTX 4090 microbenchmark 见
 `../performance/results/2026-11-29-rtx4090-qkv-bias.md`。
 
 
+### FP16 Small-M LM Head
+
+FP16 transposed matmul 在 M∈{2,4,8} 时使用 small-M 行融合 kernel：一个 warp 负责一个输出列并持有 M 行累加器，权重读取摊薄到 batch 行；逐行 lane-k 归约顺序不变。M=1、非模板 M 或缺少转置权重时保留原路径。证据见 `../performance/results/2026-11-29-rtx4090-fp16-smallm-lmhead.md`。
+
 ### Fused Shared-Input Small-M Projections
 
 batch decode 中 Q/K/V 共享同一份 RMSNorm 输入，gate/up 也共享同一份 FFN 输入。当前实现在
