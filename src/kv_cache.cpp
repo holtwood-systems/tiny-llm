@@ -3,8 +3,26 @@
 #include "tiny_llm/logger.h"
 #include "tiny_llm/validator.h"
 #include <algorithm>
+#include <atomic>
 
 namespace tiny_llm {
+
+namespace {
+
+std::atomic<size_t> g_kv_pool_live_bytes{0};
+
+void freeMemoryPool(half *ptr, size_t bytes) {
+    if (ptr == nullptr) return;
+    if (cudaFree(ptr) == cudaSuccess) {
+        g_kv_pool_live_bytes.fetch_sub(bytes, std::memory_order_relaxed);
+    }
+}
+
+} // namespace
+
+size_t KVCacheManager::debugLivePoolBytesForTesting() noexcept {
+    return g_kv_pool_live_bytes.load(std::memory_order_relaxed);
+}
 
 Result<std::unique_ptr<KVCacheManager>> KVCacheManager::create(const KVCacheConfig &config) {
     // Validate configuration to prevent overflow
@@ -40,9 +58,10 @@ Result<std::unique_ptr<KVCacheManager>> KVCacheManager::create(const KVCacheConf
         return Result<std::unique_ptr<KVCacheManager>>::err(
             std::string("KVCacheManager: cudaMalloc failed: ") + cudaGetErrorString(err));
     }
+    g_kv_pool_live_bytes.fetch_add(manager->pool_size_, std::memory_order_relaxed);
     err = cudaMemset(manager->memory_pool_, 0, manager->pool_size_);
     if (err != cudaSuccess) {
-        cudaFree(manager->memory_pool_);
+        freeMemoryPool(manager->memory_pool_, manager->pool_size_);
         manager->memory_pool_ = nullptr;
         return Result<std::unique_ptr<KVCacheManager>>::err(
             std::string("KVCacheManager: cudaMemset failed: ") + cudaGetErrorString(err));
@@ -72,7 +91,7 @@ Result<std::unique_ptr<KVCacheManager>> KVCacheManager::create(const KVCacheConf
 
 KVCacheManager::~KVCacheManager() {
     if (memory_pool_) {
-        cudaFree(memory_pool_);
+        freeMemoryPool(memory_pool_, pool_size_);
         memory_pool_ = nullptr;
     }
 }

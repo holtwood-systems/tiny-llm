@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：修复 KV OOM 泄漏测试的并行假阳性：改用 KV pool 进程内 live-bytes 记账，不再用 device-wide `cudaMemGetInfo` 判断本进程泄漏。
 - 2026-11-29：batch decode 在 direct+split 且 block table/decode_len 连续布局下把逐行 split-KV attention 合并为 batched partial/combine；RTX 4090 B=8、24 层 CUDA Graph 孤立 attention 链最高 4.0×–4.8×；合成大几何 FFI batch graph step 4.107294→3.097828 ms（1.326×）。非连续布局保留逐行 fallback，未测真实模型端到端 TPOT。
 - 2026-11-29：batch decode 在 block table 连续布局下把逐行 K/V scatter 合并为一次 batched kernel；RTX 4090 B=8、24 层 CUDA Graph 孤立 scatter 链 0.214391→0.029143 ms（7.357×），非连续布局保留逐行 fallback。未测端到端 TPOT。
 - 2026-11-29：补充 direct+splitkv8 targeted compute-sanitizer：racecheck 4/4、0 hazards；memcheck 4/4、0 errors；同时修正 performance index 与 RTX 4090 DPA 报告中“默认仍 legacy/split 关闭”的过时表述，明确历史结论与当前默认的时序关系。

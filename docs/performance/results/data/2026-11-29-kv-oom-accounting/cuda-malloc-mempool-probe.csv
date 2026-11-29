@@ -1,0 +1,2 @@
+used_before_cudaMalloc used_after_cudaMalloc used_after_cudaFree
+0 0 0

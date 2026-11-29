@@ -204,16 +204,20 @@ TEST_F(KVCacheTest, CreateFailsOnHugeAllocationWithoutLeak) {
     config.max_seq_len = 1u << 30;
     config.max_batch_size = 4;
 
-    size_t free_before = 0, total = 0;
-    ASSERT_EQ(cudaMemGetInfo(&free_before, &total), cudaSuccess);
+    // 进程内记账不受同 GPU 上其他 ctest 进程影响；device-wide cudaMemGetInfo
+    // 在并行测试下会把其他进程分配误报为本测试泄漏。
+    const size_t live_before = KVCacheManager::debugLivePoolBytesForTesting();
 
     auto result = KVCacheManager::create(config);
     EXPECT_TRUE(result.isErr()) << "huge allocation should fail cleanly";
+    EXPECT_EQ(KVCacheManager::debugLivePoolBytesForTesting(), live_before)
+        << "KVCacheManager::create leaked device memory on OOM";
 
-    // 失败后不应有显存泄漏（create 在失败路径上释放/不分配）
-    size_t free_after = 0;
-    ASSERT_EQ(cudaMemGetInfo(&free_after, &total), cudaSuccess);
-    EXPECT_GE(free_after + 1, free_before) << "KVCacheManager::create leaked device memory on OOM";
+    auto small = KVCacheManager::create(createConfig());
+    ASSERT_TRUE(small.isOk()) << small.error();
+    small.value().reset();
+    EXPECT_EQ(KVCacheManager::debugLivePoolBytesForTesting(), live_before)
+        << "KVCacheManager destructor did not release the pool";
 }
 
 TEST_F(KVCacheTest, AppendDoesNotAdvanceVisibleSequenceLength) {

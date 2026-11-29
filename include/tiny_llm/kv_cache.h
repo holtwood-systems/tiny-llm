@@ -106,6 +106,9 @@ class KVCacheManager {
     // Get config
     const KVCacheConfig &getConfig() const noexcept { return config_; }
 
+    // 进程内 KV pool live bytes，仅用于泄漏测试；不是通用 CUDA 显存统计。
+    static size_t debugLivePoolBytesForTesting() noexcept;
+
   private:
     // Private constructor - use create() factory method
     explicit KVCacheManager(const KVCacheConfig &config) : config_(config) {}
