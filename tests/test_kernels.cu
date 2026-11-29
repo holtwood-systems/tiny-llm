@@ -1828,3 +1828,47 @@ TEST(ElementwiseTest, AddBiasNonAlignedSizeCorrect) {
         EXPECT_NEAR(__half2float(out[i]), 1.5f, 1e-6f) << "index " << i;
     }
 }
+
+TEST(ElementwiseTest, AddBiasQKVMatchesSeparateKernels) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    cudaSetDevice(0);
+
+    const int rows = 3, q_cols = 896, kv_cols = 128;
+    const int qn = rows * q_cols, kvn = rows * kv_cols;
+    auto make = [](int n, float scale, float phase) {
+        std::vector<half> out(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            out[static_cast<size_t>(i)] = __float2half(scale * std::sin(i * 0.01f + phase));
+        }
+        return out;
+    };
+    auto q0 = make(qn, 0.2f, 0.0f), k0 = make(kvn, 0.2f, 0.3f), v0 = make(kvn, 0.2f, 0.6f);
+    auto qb = make(q_cols, 0.1f, 0.1f), kb = make(kv_cols, 0.1f, 0.4f), vb = make(kv_cols, 0.1f, 0.7f);
+
+    DeviceBuffer<half> q_ref(qn), k_ref(kvn), v_ref(kvn), q_fused(qn), k_fused(kvn), v_fused(kvn);
+    DeviceBuffer<half> d_qb(q_cols), d_kb(kv_cols), d_vb(kv_cols);
+    q_ref.copyFromHost(q0.data(), qn); q_fused.copyFromHost(q0.data(), qn);
+    k_ref.copyFromHost(k0.data(), kvn); k_fused.copyFromHost(k0.data(), kvn);
+    v_ref.copyFromHost(v0.data(), kvn); v_fused.copyFromHost(v0.data(), kvn);
+    d_qb.copyFromHost(qb.data(), q_cols); d_kb.copyFromHost(kb.data(), kv_cols);
+    d_vb.copyFromHost(vb.data(), kv_cols);
+
+    add_bias_inplace(q_ref.data(), d_qb.data(), rows, q_cols);
+    add_bias_inplace(k_ref.data(), d_kb.data(), rows, kv_cols);
+    add_bias_inplace(v_ref.data(), d_vb.data(), rows, kv_cols);
+    add_bias_qkv_inplace(q_fused.data(), d_qb.data(), k_fused.data(), d_kb.data(), v_fused.data(),
+                         d_vb.data(), rows, q_cols, kv_cols);
+    cudaDeviceSynchronize();
+
+    std::vector<half> qr(qn), qf(qn), kr(kvn), kf(kvn), vr(kvn), vf(kvn);
+    q_ref.copyToHost(qr.data(), qn); q_fused.copyToHost(qf.data(), qn);
+    k_ref.copyToHost(kr.data(), kvn); k_fused.copyToHost(kf.data(), kvn);
+    v_ref.copyToHost(vr.data(), kvn); v_fused.copyToHost(vf.data(), kvn);
+    cudaDeviceSynchronize();
+
+    for (int i = 0; i < qn; ++i) EXPECT_EQ(__half2float(qr[i]), __half2float(qf[i])) << "q " << i;
+    for (int i = 0; i < kvn; ++i) {
+        EXPECT_EQ(__half2float(kr[i]), __half2float(kf[i])) << "k " << i;
+        EXPECT_EQ(__half2float(vr[i]), __half2float(vf[i])) << "v " << i;
+    }
+}

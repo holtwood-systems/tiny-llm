@@ -100,6 +100,25 @@ Result<int> resolveAttnSplitKv() {
     return Result<int>::ok(value < 2 ? 1 : static_cast<int>(value));
 }
 
+
+void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows,
+                  int q_dim, int kv_dim, cudaStream_t stream) {
+    if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
+        kernels::add_bias_qkv_inplace(q, weights.wq_bias, k, weights.wk_bias, v, weights.wv_bias,
+                                      rows, q_dim, kv_dim, stream);
+        return;
+    }
+    if (weights.wq_bias != nullptr) {
+        kernels::add_bias_inplace(q, weights.wq_bias, rows, q_dim, stream);
+    }
+    if (weights.wk_bias != nullptr) {
+        kernels::add_bias_inplace(k, weights.wk_bias, rows, kv_dim, stream);
+    }
+    if (weights.wv_bias != nullptr) {
+        kernels::add_bias_inplace(v, weights.wv_bias, rows, kv_dim, stream);
+    }
+}
+
 } // namespace
 
 void LayerWorkspace::allocate(const ModelConfig &config) {
@@ -420,15 +439,7 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
                           weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
                           weights_.wv.group_size, stream);
-    if (weights_.wq_bias) {
-        kernels::add_bias_inplace(ws_->q_buf, weights_.wq_bias, batch, q_dim, stream);
-    }
-    if (weights_.wk_bias) {
-        kernels::add_bias_inplace(ws_->k_buf, weights_.wk_bias, batch, kv_dim, stream);
-    }
-    if (weights_.wv_bias) {
-        kernels::add_bias_inplace(ws_->v_buf, weights_.wv_bias, batch, kv_dim, stream);
-    }
+    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
     // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
     kernels::apply_rope_inplace_per_token_positions(
         ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, batch, d_rope_positions, config_.num_heads,
@@ -550,18 +561,8 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
                           hidden_dim, weights_.wv.group_size, stream);
 
     // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
-    if (weights_.wq_bias) {
-        kernels::add_bias_inplace(ws_->q_buf, weights_.wq_bias, num_tokens, num_heads * head_dim,
-                                  stream);
-    }
-    if (weights_.wk_bias) {
-        kernels::add_bias_inplace(ws_->k_buf, weights_.wk_bias, num_tokens, num_kv_heads * head_dim,
-                                  stream);
-    }
-    if (weights_.wv_bias) {
-        kernels::add_bias_inplace(ws_->v_buf, weights_.wv_bias, num_tokens, num_kv_heads * head_dim,
-                                  stream);
-    }
+    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
+                 num_kv_heads * head_dim, stream);
 
     // TLLM-003: Apply RoPE to Q and K after projection, before KV append.
     // Q: [num_tokens, Hq, D], K: [num_tokens, Hkv, D]
@@ -632,16 +633,8 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
                           weights_.wv.group_size, stream);
 
     // Qwen2 系 attention bias（RoPE 之前加）
-    if (weights_.wq_bias) {
-        kernels::add_bias_inplace(ws_->q_buf, weights_.wq_bias, num_tokens, num_heads * head_dim,
-                                  stream);
-    }
-    if (weights_.wk_bias) {
-        kernels::add_bias_inplace(ws_->k_buf, weights_.wk_bias, num_tokens, kv_dim, stream);
-    }
-    if (weights_.wv_bias) {
-        kernels::add_bias_inplace(ws_->v_buf, weights_.wv_bias, num_tokens, kv_dim, stream);
-    }
+    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
+                 kv_dim, stream);
 
     // RoPE（起始位置由 device int 提供；decode 为绝对位置，prefill 为 0）
     kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens, rope_pos,

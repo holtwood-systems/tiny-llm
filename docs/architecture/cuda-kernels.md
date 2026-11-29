@@ -263,6 +263,23 @@ norm_output = rmsnorm(hidden) * rms_ffn_weight
 attention RMSNorm 的跨层融合仍未做。RTX 4090 microbenchmark 见
 `../performance/results/2026-11-29-rtx4090-add-rmsnorm.md`。
 
+### Fused Q/K/V Bias Add
+
+Qwen2 系模型在 Q/K/V projection 后分别执行 3 个 broadcast bias add。当前实现提供
+`add_bias_qkv_inplace`：在三个 bias 都存在时，用一次 kernel launch 更新三块独立 buffer；
+任一 bias 缺失时仍走逐张量 fallback。每个元素保持原有 FP32-add + half-round 语义：
+
+```text
+q[r, c] += q_bias[c]
+k[r, c] += k_bias[c]
+v[r, c] += v_bias[c]
+```
+
+该融合只减少小 kernel 边界/launch，不改变 GEMM 或数值语义。bias 没有注入
+`w8a16_matmul` 本体，以避免同时扩大 reference/tiled/M=1/small-M 多 dispatch 的契约。
+RTX 4090 microbenchmark 见
+`../performance/results/2026-11-29-rtx4090-qkv-bias.md`。
+
 ### Warp Reduction
 
 ```cpp

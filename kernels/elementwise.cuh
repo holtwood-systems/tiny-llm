@@ -12,6 +12,13 @@ void add_inplace(half *data, const half *add, int num_elements, cudaStream_t str
 // 广播加 bias：data[r*cols + c] += bias[c]（每行加同一 bias 向量）
 void add_bias_inplace(half *data, const half *bias, int rows, int cols, cudaStream_t stream = 0);
 
+// Fused Q/K/V bias add. Each tensor keeps the same per-row broadcast semantics
+// as add_bias_inplace; q/k/v may have different column counts.
+void add_bias_qkv_inplace(half *__restrict__ q, const half *__restrict__ q_bias,
+                          half *__restrict__ k, const half *__restrict__ k_bias,
+                          half *__restrict__ v, const half *__restrict__ v_bias, int rows,
+                          int q_cols, int kv_cols, cudaStream_t stream = 0);
+
 // In-place SiLU + multiply: gate[i] = silu(gate[i]) * up[i]
 void silu_mul_inplace(half *gate, const half *up, int num_elements, cudaStream_t stream = 0);
 

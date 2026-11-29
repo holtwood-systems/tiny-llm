@@ -23,6 +23,32 @@ __global__ void silu_mul_inplace_kernel(half *gate, const half *up, int num_elem
     }
 }
 
+
+__global__ void add_bias_qkv_inplace_kernel(half *__restrict__ q, const half *__restrict__ q_bias,
+                                            half *__restrict__ k, const half *__restrict__ k_bias,
+                                            half *__restrict__ v, const half *__restrict__ v_bias,
+                                            int rows, int q_cols, int kv_cols) {
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    const int q_total = rows * q_cols;
+    const int kv_total = rows * kv_cols;
+    if (idx < q_total) {
+        const int col = idx % q_cols;
+        q[idx] = __float2half(__half2float(q[idx]) + __half2float(q_bias[col]));
+        return;
+    }
+    const int k_idx = idx - q_total;
+    if (k_idx < kv_total) {
+        const int col = k_idx % kv_cols;
+        k[k_idx] = __float2half(__half2float(k[k_idx]) + __half2float(k_bias[col]));
+        return;
+    }
+    const int v_idx = k_idx - kv_total;
+    if (v_idx < kv_total) {
+        const int col = v_idx % kv_cols;
+        v[v_idx] = __float2half(__half2float(v[v_idx]) + __half2float(v_bias[col]));
+    }
+}
+
 __global__ void gather_embeddings_kernel(const int *tokens, const half *embedding, half *output,
                                          int num_tokens, int hidden_dim, int vocab_size) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
@@ -84,6 +110,20 @@ void add_inplace(half *data, const half *add, int num_elements, cudaStream_t str
     int block_size = 256;
     int grid_size = (num_elements + block_size - 1) / block_size;
     add_inplace_kernel<<<grid_size, block_size, 0, stream>>>(data, add, num_elements);
+}
+
+
+void add_bias_qkv_inplace(half *q, const half *q_bias, half *k, const half *k_bias, half *v,
+                          const half *v_bias, int rows, int q_cols, int kv_cols,
+                          cudaStream_t stream) {
+    if (rows <= 0 || q_cols <= 0 || kv_cols <= 0 || q == nullptr || q_bias == nullptr ||
+        k == nullptr || k_bias == nullptr || v == nullptr || v_bias == nullptr) {
+        return;
+    }
+    const int total = rows * (q_cols + 2 * kv_cols);
+    const int block = 256;
+    add_bias_qkv_inplace_kernel<<<(total + block - 1) / block, block, 0, stream>>>(
+        q, q_bias, k, k_bias, v, v_bias, rows, q_cols, kv_cols);
 }
 
 void silu_mul_inplace(half *gate, const half *up, int num_elements, cudaStream_t stream) {

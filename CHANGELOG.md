@@ -16,6 +16,12 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：新增 `kernels::add_bias_qkv_inplace`，在 Q/K/V 三个 bias 都存在时把三次
+  broadcast bias add 合并为一次 kernel launch；任一 bias 缺失时保留逐张量 fallback。数值语义
+  与旧路径逐元素相同。RTX 4090 microbenchmark 中 separate 0.00855 ms、fused 0.00290 ms
+  （该 kernel group 2.950×）；24 层 CUDA Graph replay 孤立 kernel 链 0.06355→0.02286 ms
+  （2.781×）。该结果只说明 kernel 边界减少，未测量端到端 TPOT。证据见
+  `docs/performance/results/2026-11-29-rtx4090-qkv-bias.md`。
 - 2026-11-29：新增 `kernels::add_rmsnorm_inplace`，融合每个 Transformer layer 中
   attention residual add 与 FFN input RMSNorm；残差加法保持旧路径 FP32-add +
   half-round 后再求 RMS 的语义。RTX 4090 microbenchmark 中 separate pair 0.0056–0.0058 ms、
