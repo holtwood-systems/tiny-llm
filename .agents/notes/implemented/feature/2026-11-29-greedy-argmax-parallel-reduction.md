@@ -57,3 +57,9 @@ CUPTI activity 归因（RTX 4090、真实 Qwen2.5-0.5B、FFI decode）显示
 - 证据：`docs/performance/results/2026-11-29-rtx4090-cupti-kernel-attribution.md`。
 - 测量教训：非交替的跨 session 对比一度显示"wall 未变"（时钟漂移），
   交替 A/B 是分离真实收益的必要手段。
+
+## 备选方案
+
+- 单 block 内多次往返扫描：放弃，并行度仍为 256 线程，无法填满 SM。
+- 动态 workspace cudaMalloc：放弃，破坏 CUDA graph capture 且引入分配开销。
+- cub DeviceReduce：放弃，引入块间不确定性且需额外依赖，tie-break 语义需手工包装。
