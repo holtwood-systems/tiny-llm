@@ -16,6 +16,8 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-29：CUPTI Activity kernel 归因（绕过本机 ncu 的 ERR_NVGPUCTRPERM 限制）+ 归因驱动的 greedy argmax 两趟并行归约优化。argmax kernel 每 step 135.9→8.0us（B=8，17×）；交替 A/B 墙钟 B=8 graph −3.5%、B=1 graph −7.9%；ctest 281/282 零失败，graph/eager checksum 逐位一致。证据见 `docs/performance/results/2026-11-29-rtx4090-cupti-kernel-attribution.md`。
+
 - 2026-11-29：FFI batch decode 报告补充 serving 闭环交叉链接——paged-serving 同机型同模型当前 HEAD 四臂矩阵 graph-batch/graph-scalar 吞吐 c8 +88.3%，方向一致、幅度收窄；两者口径不同不能换算。见 `docs/performance/results/2026-11-29-rtx4090-realmodel-ffi-batch.md`。
 - 2026-11-29：建立真实 Qwen2.5-0.5B-Instruct Q4_K_M 的 RTX 4090 FFI B=8 batch decode matrix（模型 SHA256 已校验）：默认 batch graph 3.459825 ms/step，row graph 13.110602 ms/step，batch/row step 时间比 3.789×；该口径不是 serving 吞吐承诺。证据见 `docs/performance/results/2026-11-29-rtx4090-realmodel-ffi-batch.md`。
 - 2026-11-29：补充 FP16 small-M LM head targeted compute-sanitizer：memcheck 0 errors，racecheck 0 hazards / 0 warnings。
