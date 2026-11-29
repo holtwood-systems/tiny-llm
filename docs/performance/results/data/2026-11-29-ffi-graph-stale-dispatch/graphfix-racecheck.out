@@ -1,0 +1,63 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth:FfiPagedDispatchTest.InvalidSplitKvEnvFailsCleanly:FfiPagedDispatchTest.BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+[2026-11-29 06:33:50.134] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:50.134] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:33:50.135] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:33:50.135] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:33:50.135] [info] [62402] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:50.135] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:50.135] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:33:50.135] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:33:50.135] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:33:50.135] [info] [62402] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 06:33:50.834] [info] [62402] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-11-29 06:33:55.876] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:55.876] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:33:55.876] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:33:55.876] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:33:55.876] [info] [62402] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:55.876] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:33:55.876] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:33:55.876] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:33:55.876] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:33:55.876] [info] [62402] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 06:33:55.890] [info] [62402] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth (10591 ms)
+[ RUN      ] FfiPagedDispatchTest.InvalidSplitKvEnvFailsCleanly
+[2026-11-29 06:34:00.636] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:00.636] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:34:00.636] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:34:00.636] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:34:00.636] [info] [62402] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:00.636] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:00.636] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:34:00.636] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:34:00.636] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:34:00.636] [info] [62402] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 06:34:00.650] [info] [62402] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-11-29 06:34:04.370] [error] [62402] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "garbage" (expected an integer in [0, 32])
+[2026-11-29 06:34:04.440] [error] [62402] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "garbage" (expected an integer in [0, 32])
+[       OK ] FfiPagedDispatchTest.InvalidSplitKvEnvFailsCleanly (3881 ms)
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv
+[2026-11-29 06:34:04.517] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:04.517] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:34:04.517] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:34:04.517] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:34:04.517] [info] [62402] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:04.517] [info] [62402] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_62402.gguf
+[2026-11-29 06:34:04.517] [info] [62402] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-29 06:34:04.517] [info] [62402] GGUF parsing complete. Data offset: 2304
+[2026-11-29 06:34:04.517] [info] [62402] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-29 06:34:04.517] [info] [62402] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-29 06:34:04.532] [info] [62402] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv (15320 ms)
+[----------] 3 tests from FfiPagedDispatchTest (29793 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (29794 ms total)
+[  PASSED  ] 3 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

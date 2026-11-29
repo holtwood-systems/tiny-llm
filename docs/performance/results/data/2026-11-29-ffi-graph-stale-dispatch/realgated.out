@@ -1,0 +1,165 @@
+Note: Google Test filter = FFITest.*:InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph:GGUFRealModelTest.*:TokenizerRealModel.*
+[==========] Running 11 tests from 4 test suites.
+[----------] Global test environment set-up.
+[----------] 5 tests from FFITest
+[ RUN      ] FFITest.LoadAllocateStepFree
+[2026-11-29 06:34:26.460] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:26.460] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:26.527] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:26.527] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:26.527] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:26.527] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:26.527] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:26.575] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:26.575] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:26.575] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[       OK ] FFITest.LoadAllocateStepFree (15896 ms)
+[ RUN      ] FFITest.DeviceGreedyMatchesHostSampling
+[2026-11-29 06:34:42.357] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:42.357] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:42.400] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:42.400] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:42.400] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:42.400] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:42.400] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:42.450] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:42.450] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:42.450] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:34:57.851] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:57.851] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:57.898] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:57.898] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:57.898] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:57.898] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:34:57.898] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:34:57.946] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:34:57.946] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:34:57.946] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[       OK ] FFITest.DeviceGreedyMatchesHostSampling (30952 ms)
+[ RUN      ] FFITest.InvalidArgsReturnError
+[       OK ] FFITest.InvalidArgsReturnError (0 ms)
+[ RUN      ] FFITest.BatchedLogprobsBufferContract
+[2026-11-29 06:35:13.309] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:13.309] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:13.355] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:13.355] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:13.355] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:13.355] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:13.355] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:13.404] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:13.404] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:13.404] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[       OK ] FFITest.BatchedLogprobsBufferContract (15527 ms)
+[ RUN      ] FFITest.PagedKVStrategyMatchesContiguous
+[2026-11-29 06:35:28.836] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:28.836] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:28.881] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:28.881] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:28.881] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:28.881] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:28.881] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:28.929] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:28.929] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:28.929] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:35:44.313] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:44.313] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:44.358] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:44.358] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:44.358] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:44.358] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:44.358] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:44.407] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:44.407] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:44.407] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:35:59.902] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:59.902] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:59.946] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:59.946] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:59.946] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:59.946] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:35:59.946] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:35:59.994] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:35:59.994] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:35:59.994] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:36:15.385] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:15.386] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:36:15.429] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:36:15.429] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:36:15.429] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:15.429] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:15.429] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:36:15.478] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:36:15.478] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:36:15.478] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[       OK ] FFITest.PagedKVStrategyMatchesContiguous (61986 ms)
+[----------] 5 tests from FFITest (124362 ms total)
+
+[----------] 1 test from InferenceEngineTest
+[ RUN      ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+[2026-11-29 06:36:30.823] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:30.823] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:36:30.867] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:36:30.867] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:36:30.867] [info] [62602] Loading model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:30.867] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:30.867] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:30.867] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:36:30.915] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:36:30.915] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:36:30.915] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:36:46.227] [info] [62602] CUDA Graphs: decode graph capture/replay DISABLED (TLLM_CUDA_GRAPHS=0)
+[2026-11-29 06:36:46.228] [info] [62602] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:36:46.228] [info] [62602] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-11-29 06:36:46.317] [info] [62602] Generation completed: tokens=16, prefill=52.80ms, decode=36.16ms, tps=442.50
+[2026-11-29 06:36:46.317] [info] [62602] Loading model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:46.317] [info] [62602] Loading GGUF model from: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:46.317] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:36:46.317] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:36:46.368] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:36:46.368] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-11-29 06:36:46.368] [info] [62602] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:37:01.640] [info] [62602] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-11-29 06:37:01.640] [info] [62602] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-11-29 06:37:01.640] [info] [62602] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-11-29 06:37:01.697] [info] [62602] CUDA Graphs: decode graph captured & instantiated
+[2026-11-29 06:37:01.727] [info] [62602] Generation completed: tokens=16, prefill=52.78ms, decode=34.12ms, tps=468.99
+[       OK ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph (31052 ms)
+[----------] 1 test from InferenceEngineTest (31053 ms total)
+
+[----------] 3 tests from GGUFRealModelTest
+[ RUN      ] GGUFRealModelTest.ConfigMatchesQwen25HalfB
+[2026-11-29 06:37:01.876] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:37:01.876] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:37:01.922] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:37:01.922] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[       OK ] GGUFRealModelTest.ConfigMatchesQwen25HalfB (47 ms)
+[ RUN      ] GGUFRealModelTest.FirstBlocksMatchPythonReference
+[2026-11-29 06:37:01.923] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:37:01.923] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:37:01.966] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:37:01.967] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[       OK ] GGUFRealModelTest.FirstBlocksMatchPythonReference (177 ms)
+[ RUN      ] GGUFRealModelTest.WeightW8A16RoundTripPreservesValues
+[2026-11-29 06:37:02.101] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:37:02.101] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:37:02.145] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[2026-11-29 06:37:02.145] [info] [62602] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[       OK ] GGUFRealModelTest.WeightW8A16RoundTripPreservesValues (67 ms)
+[----------] 3 tests from GGUFRealModelTest (292 ms total)
+
+[----------] 2 tests from TokenizerRealModel
+[ RUN      ] TokenizerRealModel.DifferentialAgainstHuggingFace
+[2026-11-29 06:37:02.168] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:37:02.168] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:37:02.212] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[       OK ] TokenizerRealModel.DifferentialAgainstHuggingFace (117 ms)
+[ RUN      ] TokenizerRealModel.RoundTripDecode
+[2026-11-29 06:37:02.286] [info] [62602] Parsing GGUF file: /root/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-11-29 06:37:02.286] [info] [62602] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-11-29 06:37:02.329] [info] [62602] GGUF parsing complete. Data offset: 5947744
+[       OK ] TokenizerRealModel.RoundTripDecode (107 ms)
+[----------] 2 tests from TokenizerRealModel (225 ms total)
+
+[----------] Global test environment tear-down
+[==========] 11 tests from 4 test suites ran. (155933 ms total)
+[  PASSED  ] 11 tests.
