@@ -1,0 +1,24 @@
+# attention splitkv 分解 round1（graph capture+replay，24 层，seq_len=460，生产 pool 布局）
+# 列：B splits attn_splitkv+combine_us/step memonly_row_once_us/step
+B=1 splits=4 attn=373.2 memonly=432.7
+B=1 splits=8 attn=251.6 memonly=228.7
+B=1 splits=16 attn=217.7 memonly=123.6
+B=8 splits=4 attn=607.9 memonly=438.4
+B=8 splits=8 attn=492.2 memonly=230.0
+B=8 splits=16 attn=678.2 memonly=125.6
+#
+# 解读：
+# - B=8 splits8 生产配置 492us/step ≈ KV 有效带宽 652GB/s（14 q_head 重复读 321MB/step）
+#   接近带宽地板；GQA 完美共享理论仅需 46MB/step（7x 降低）
+# - memonly 本身并行度受限（grid=(1,splits,B) 最多 128 blocks）未达带宽地板
+# - B=1 splits16 快于 splits8（并行度不足）；B=8 splits8 最优（工作量/带宽主导）
+
+# round2 GQA-packed 原型（bench_gqa_pack.cu，bitwise bad=0/59136 maxabsdiff=0 已证）
+# 列：B splits prod_splitkv_only packed_splitkv_only（us/step，graph 口径，交替两轮稳定）
+B=8 splits=8 prod=492.5 packed=695.0
+B=8 splits=16 prod=676.8 packed=528.1
+B=8 splits=32 prod=686.7 packed=577.7
+B=1 splits=32 prod=232.3 packed=251.3
+# 结论：packed 最优（B8/s16=528）仍慢于 prod 最优（B8/s8=492）7%；B=1 同样不如。
+# 同 split 下 packed 快 22%（s16: 528 vs 677）证明内存共享收益真实，但 7 倍 block 数
+# 减少 + 7 倍串行归约 sync 成本的 structural overhead 在最优配置点无法补偿——负结果。
