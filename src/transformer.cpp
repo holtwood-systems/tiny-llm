@@ -557,7 +557,7 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
             }
         }
     }
-    kernels::w8a16_matmul(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
                           weights_.wo.scales_t, ws_->attn_output, batch, hidden_dim, q_dim,
                           weights_.wo.group_size, stream);
     kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
@@ -673,7 +673,7 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     }
 
     // Output projection: 注意力输出在 attn_buf（独立缓冲，避免就地 matmul 覆盖输入）
-    kernels::w8a16_matmul(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
                           weights_.wo.scales_t, output, num_tokens, hidden_dim,
                           num_heads * head_dim, weights_.wo.group_size, stream);
 
@@ -806,7 +806,7 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
     }
 
     // Output projection
-    kernels::w8a16_matmul(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
                           weights_.wo.scales_t, output, num_tokens, hidden_dim,
                           num_heads * head_dim, weights_.wo.group_size, stream);
 
@@ -842,7 +842,7 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
 
     // Down projection: [num_tokens, intermediate_dim] @ [intermediate_dim,
     // hidden_dim]
-    kernels::w8a16_matmul(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
+    kernels::w8a16_matmul_permuted(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
                           weights_.w2.scales_t, output, num_tokens, hidden_dim, intermediate_dim,
                           weights_.w2.group_size, stream);
 }

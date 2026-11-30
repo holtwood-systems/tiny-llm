@@ -214,7 +214,8 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
         };
 
         // 反量化 -> 转置 -> 重量化 W8A16 -> 上传 GPU
-        auto load_quantized = [&](const GGUFTensorInfo *tensor) -> Result<QuantizedWeight> {
+        auto load_quantized = [&](const GGUFTensorInfo *tensor,
+                                  bool permuted = false) -> Result<QuantizedWeight> {
             if (!tensor) return Result<QuantizedWeight>::err("Tensor not found");
             // 修复：损坏/恶意 GGUF 的权重 tensor 不足 2 维时，直接下标访问
             // dimensions[1] 是未定义行为，这里显式校验。
@@ -254,7 +255,12 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
             // 单位是字节，避免未来换量化元素类型时踩坑。
             CUDA_CHECK(cudaMalloc(&qw.data_t, qw.weightElements() * sizeof(int8_t)));
             CUDA_CHECK(cudaMalloc(&qw.scales_t, qw.scaleElements() * sizeof(half)));
-            kernels::transpose_int8(qw.data, qw.data_t, qw.rows, qw.cols, /*stream=*/0);
+            if (permuted) {
+                kernels::transpose_int8_permuted(qw.data, qw.data_t, qw.rows, qw.cols,
+                                                 /*stream=*/0);
+            } else {
+                kernels::transpose_int8(qw.data, qw.data_t, qw.rows, qw.cols, /*stream=*/0);
+            }
             kernels::transpose_scales(qw.scales, qw.scales_t, qw.scaleRows(), qw.cols,
                                       /*stream=*/0);
 
@@ -300,9 +306,10 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
             };
 
             auto load_qw = [&](QuantizedWeight                    &target,
-                               std::initializer_list<const char *> names) -> Result<void> {
+                               std::initializer_list<const char *> names,
+                               bool permuted = false) -> Result<void> {
                 auto *t = find_l(names);
-                auto  r = load_quantized(t);
+                auto  r = load_quantized(t, permuted);
                 if (r.isErr()) {
                     std::string n;
                     for (const char *nm : names) {
@@ -342,7 +349,9 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.wo, {"attn_output.weight", "attn_out.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.wo, {"attn_output.weight", "attn_out.weight"},
+                                 /*permuted=*/true);
+                r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
@@ -350,7 +359,7 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.w2, {"ffn_down.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.w2, {"ffn_down.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
@@ -547,8 +556,9 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
             auto &lw = weights.layers[layer];
 
             // Read attention weights
-            auto load_qweight = [&](QuantizedWeight &qw, int rows, int cols) -> Result<void> {
-                auto result = loadQuantizedTensor(file, rows, cols, group_size);
+            auto load_qweight = [&](QuantizedWeight &qw, int rows, int cols,
+                                    bool permuted = false) -> Result<void> {
+                auto result = loadQuantizedTensor(file, rows, cols, group_size, permuted);
                 if (result.isErr()) {
                     return Result<void>::err(result.error());
                 }
@@ -582,7 +592,7 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
                                                  " wv: " + r.error());
             }
 
-            r = load_qweight(lw.wo, hidden, hidden);
+            r = load_qweight(lw.wo, hidden, hidden, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
@@ -597,7 +607,7 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
                                                  " w1: " + r.error());
             }
 
-            r = load_qweight(lw.w2, inter, hidden);
+            r = load_qweight(lw.w2, inter, hidden, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
@@ -670,7 +680,7 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
 }
 
 Result<QuantizedWeight> ModelLoader::loadQuantizedTensor(std::ifstream &file, int rows, int cols,
-                                                         int group_size) {
+                                                         int group_size, bool permuted) {
 
     QuantizedWeight qw;
     qw.rows = rows;
@@ -704,9 +714,14 @@ Result<QuantizedWeight> ModelLoader::loadQuantizedTensor(std::ifstream &file, in
                           cudaMemcpyHostToDevice));
 
     // 任务 C1：构建 [cols, rows] 转置副本，供 M==1 decode 快路径使用。
+    // permuted（wo/w2 专用）：列内置换布局，供 small-M 向量化解码 kernel。
     CUDA_CHECK(cudaMalloc(&qw.data_t, weight_size * sizeof(int8_t)));
     CUDA_CHECK(cudaMalloc(&qw.scales_t, scale_size * sizeof(half)));
-    kernels::transpose_int8(qw.data, qw.data_t, qw.rows, qw.cols, /*stream=*/0);
+    if (permuted) {
+        kernels::transpose_int8_permuted(qw.data, qw.data_t, qw.rows, qw.cols, /*stream=*/0);
+    } else {
+        kernels::transpose_int8(qw.data, qw.data_t, qw.rows, qw.cols, /*stream=*/0);
+    }
     kernels::transpose_scales(qw.scales, qw.scales_t, qw.scaleRows(), qw.cols, /*stream=*/0);
 
     // 修复（跨流数据竞争）：本方法是公开 API，调用方可能在任意 stream 上消费

@@ -441,6 +441,94 @@ __global__ void w8a16_matmul_smallm_transposed_kernel(const half *__restrict__ i
 }
 
 
+// ---------------------------------------------------------------------------
+// 列内置换布局的向量化解码 kernel（fast path，要求 K%128==0 且 group_size%128==0）。
+//
+// 布局契约（见 transpose_int8_permuted）：权重列内连续 4 字节（位置 128g+4L+j）
+// 对应逻辑 k = L+32*(4g+j)。lane L 第 g 个 uint32 加载依次得到其原 stride-32
+// k 序列的 4 个连续元素——每 lane 的 k 子集与累加顺序与标量 transposed kernel
+// 完全一致，输出 bitwise 相同；scale 在每个 128-k 窗口内同组（gs%128==0 保证
+// 窗口不跨组边界），每组一次加载、无需逐 k 整数除法。
+// 收益机制（2026-11-30 微基准分解证据）：权重读取指令 4x 变宽提高每 warp 在途
+// 字节数（kernel 为内存并行度受限而非带宽受限），并消除逐 k 除法依赖链。
+// ---------------------------------------------------------------------------
+template <int MVAL>
+__global__ void w8a16_matmul_smallm_permuted_kernel(const half *__restrict__ input,
+                                                    const int8_t *__restrict__ weight_p,
+                                                    const half *__restrict__ scales_t,
+                                                    half *__restrict__ output, int N, int K,
+                                                    int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float      acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) acc[m] = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        const int      k0 = lane + 128 * g; // j=0 的 k；j 步进 32
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int   k = k0 + 32 * j;
+            const float w = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+#pragma unroll
+            for (int m = 0; m < MVAL; ++m) {
+                acc[m] += __half2float(input[(size_t)m * K + k]) * w;
+            }
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * N + col] = __float2half(sum);
+    }
+}
+
+// M==1 置换布局向量化 decode kernel：与 smallm 版同一 k 序与归约结构。
+__global__ void w8a16_matmul_m1_permuted_kernel(const half *__restrict__ input,
+                                                const int8_t *__restrict__ weight_p,
+                                                const half *__restrict__ scales_t,
+                                                half *__restrict__ output, int N, int K,
+                                                int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float      sum = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        const int      k0 = lane + 128 * g;
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const float w = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+            sum += __half2float(input[k0 + 32 * j]) * w;
+        }
+    }
+
+    sum = warp_reduce_sum(sum);
+    if (lane == 0) {
+        output[col] = __float2half(sum);
+    }
+}
+
 struct W8A16SmallMOperand {
     const int8_t *weight_t;
     const half   *scales_t;
@@ -628,6 +716,66 @@ void w8a16_matmul(const half *input, const int8_t *weight, const half *scales,
 
     w8a16_matmul_tiled_kernel<<<grid, block, 0, stream>>>(input, weight, scales, output, M, N, K,
                                                           group_size);
+}
+
+// 置换布局专用调度入口（wo/w2 等非融合投影专用；契约见 transpose_int8_permuted）。
+// 布局推导规则与 loader 一致：K%128==0 时 weight_t 为列内置换布局，否则为标准
+// 转置布局。fast path（K%128==0 且 gs%128==0 且 M∈{1,2,4,8}）走向量化置换
+// kernel——输出与现行标量路径 bitwise 相同（每 lane k 子集与累加顺序不变）。
+// 其余情形交回既有调度；K%128==0 但 gs%128!=0 的生产不存在情形（loader 恒
+// gs=128）强制走非转置路径保证正确性。
+void w8a16_matmul_permuted(const half *input, const int8_t *weight, const half *scales,
+                           const int8_t *weight_t, const half *scales_t, half *output, int M,
+                           int N, int K, int group_size, cudaStream_t stream) {
+    if (M <= 0 || N <= 0 || K <= 0 || group_size <= 0) {
+        return;
+    }
+    if (g_force_reference) {
+        w8a16_matmul(input, weight, scales, output, M, N, K, group_size, stream);
+        return;
+    }
+
+    const bool layout_permuted = (K % 128 == 0) && weight_t != nullptr && scales_t != nullptr;
+    if (layout_permuted && group_size % 128 == 0) {
+        constexpr int WARPS_PER_BLOCK = 4; // 128 threads，与标量 small-M 路径一致
+        dim3          block(WARPS_PER_BLOCK * 32);
+        dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+        switch (M) {
+        case 1:
+            w8a16_matmul_m1_permuted_kernel<<<grid, block, 0, stream>>>(input, weight_t, scales_t,
+                                                                        output, N, K, group_size);
+            return;
+        case 2:
+            w8a16_matmul_smallm_permuted_kernel<2><<<grid, block, 0, stream>>>(
+                input, weight_t, scales_t, output, N, K, group_size);
+            return;
+        case 4:
+            w8a16_matmul_smallm_permuted_kernel<4><<<grid, block, 0, stream>>>(
+                input, weight_t, scales_t, output, N, K, group_size);
+            return;
+        case 8:
+            w8a16_matmul_smallm_permuted_kernel<8><<<grid, block, 0, stream>>>(
+                input, weight_t, scales_t, output, N, K, group_size);
+            return;
+        default:
+            break; // 非 fast M（含 prefill 大 M）：与现行 dispatch 一致走非转置路径
+        }
+        w8a16_matmul(input, weight, scales, /*weight_t=*/nullptr, /*scales_t=*/nullptr, output, M,
+                     N, K, group_size, stream);
+        return;
+    }
+
+    if (!layout_permuted) {
+        // K%128!=0 或缺转置缓冲：weight_t 为标准布局（loader 同一规则），沿用现行调度。
+        w8a16_matmul(input, weight, scales, weight_t, scales_t, output, M, N, K, group_size,
+                     stream);
+        return;
+    }
+
+    // K%128==0 但 group_size%128!=0：布局已置换而向量化路径不支持该 gs。
+    // 生产不存在（loader 恒 128）；强制非转置路径保证正确性。
+    w8a16_matmul(input, weight, scales, /*weight_t=*/nullptr, /*scales_t=*/nullptr, output, M, N,
+                 K, group_size, stream);
 }
 
 } // namespace kernels

@@ -27,7 +27,7 @@ class ModelLoader {
   private:
     // Binary format helpers
     static Result<QuantizedWeight> loadQuantizedTensor(std::ifstream &file, int rows, int cols,
-                                                       int group_size);
+                                                       int group_size, bool permuted = false);
 
     // GPU transfer
     static Result<void> transferToDevice(ModelWeights &weights, const ModelConfig &config);

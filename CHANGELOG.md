@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-30：oproj/down 非融合 small-M W8A16 GEMM 改用列内置换布局+向量化解码（scoped 仅 wo/w2）。收益机制经两轮微基准归因：kernel 为内存并行度受限，权重读取 4x 变宽提高每 warp 在途字节并消除逐 k 整数除法；每 lane k 子集与累加顺序不变、输出与原路径 **bitwise 相同**。微基准 combo（oproj+down，24 层冷权重 graph chain）M=2/4/8 分别 −23%/−46%/−30%；FFI 交替 A/B 见 `docs/performance/results/2026-11-30-rtx4090-smallm-permuted-vec4.md`；ctest 284/284 零失败。
 - 2026-11-29：CUPTI Activity kernel 归因（绕过本机 ncu 的 ERR_NVGPUCTRPERM 限制）+ 归因驱动的 greedy argmax 两趟并行归约优化。argmax kernel 每 step 135.9→8.0us（B=8，17×）；交替 A/B 墙钟 B=8 graph −3.5%、B=1 graph −7.9%；ctest 281/282 零失败，graph/eager checksum 逐位一致。证据见 `docs/performance/results/2026-11-29-rtx4090-cupti-kernel-attribution.md`。
 
 - 2026-11-29：FFI batch decode 报告补充 serving 闭环交叉链接——paged-serving 同机型同模型当前 HEAD 四臂矩阵 graph-batch/graph-scalar 吞吐 c8 +88.3%，方向一致、幅度收窄；两者口径不同不能换算。见 `docs/performance/results/2026-11-29-rtx4090-realmodel-ffi-batch.md`。

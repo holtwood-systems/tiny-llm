@@ -2,6 +2,7 @@
 #include "transpose_weights.cuh"
 #include "w8a16_matmul.cuh"
 #include <cmath>
+#include <cstring>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <gtest/gtest.h>
@@ -897,4 +898,169 @@ TEST_F(W8A16MatMulTest, Fp16MatmulTransposedMatchesUntransposed) {
     for (int i = 0; i < M * N; ++i) {
         EXPECT_EQ(a[i], b[i]) << "fp16 transposed vs untransposed diverged at " << i;
     }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 列内置换布局（w8a16_matmul_permuted，wo/w2 专用）：
+// 与标量 transposed 路径 bitwise 相同 + 非 conforming 回退正确性
+// ─────────────────────────────────────────────────────────────────
+
+// host 端列内置换布局构造（与 transpose_int8_permuted 同一置换定义）
+static std::vector<int8_t> permuteWeightT(const std::vector<int8_t> &weight, int N, int K) {
+    std::vector<int8_t> out(static_cast<size_t>(N) * K);
+    for (int n = 0; n < N; ++n)
+        for (int k = 0; k < K; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(n) * K + pos] = weight[static_cast<size_t>(k) * N + n];
+        }
+    return out;
+}
+
+// permuted 入口（置换布局）vs 现行标量 transposed dispatch（标准布局）bitwise 对比。
+static void expectPermutedBitwiseMatches(int M, int N, int K, int group_size) {
+    int num_groups = (K + group_size - 1) / group_size;
+
+    std::mt19937                          gen_in(42 + M);
+    std::uniform_real_distribution<float> dist_in(-1.0f, 1.0f);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    for (auto &v : input)
+        v = __float2half(dist_in(gen_in));
+
+    std::mt19937                       gen_w(123);
+    std::uniform_int_distribution<int> dist_w(-127, 127);
+    std::vector<int8_t>                weight(static_cast<size_t>(K) * N);
+    for (auto &v : weight)
+        v = static_cast<int8_t>(dist_w(gen_w));
+
+    std::mt19937                          gen_s(456);
+    std::uniform_real_distribution<float> dist_s(0.001f, 0.1f);
+    std::vector<half>                     scales(static_cast<size_t>(num_groups) * N);
+    for (auto &v : scales)
+        v = __float2half(dist_s(gen_s));
+
+    // 标准转置布局（标量路径）与置换布局（向量化路径）
+    std::vector<int8_t> weight_t(static_cast<size_t>(N) * K);
+    for (int n = 0; n < N; ++n)
+        for (int k = 0; k < K; ++k)
+            weight_t[static_cast<size_t>(n) * K + k] = weight[static_cast<size_t>(k) * N + n];
+    std::vector<int8_t> weight_p = permuteWeightT(weight, N, K);
+    std::vector<half>   scales_t(static_cast<size_t>(N) * num_groups);
+    for (int n = 0; n < N; ++n)
+        for (int g = 0; g < num_groups; ++g)
+            scales_t[static_cast<size_t>(n) * num_groups + g] =
+                scales[static_cast<size_t>(g) * N + n];
+
+    DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<int8_t> d_weight(K * N);
+    DeviceBuffer<half>   d_scales(num_groups * N);
+    DeviceBuffer<int8_t> d_weight_t(N * K);
+    DeviceBuffer<int8_t> d_weight_p(N * K);
+    DeviceBuffer<half>   d_scales_t(N * num_groups);
+    DeviceBuffer<half>   d_ref(M * N);
+    DeviceBuffer<half>   d_perm(M * N);
+
+    d_input.copyFromHost(input.data(), M * K);
+    d_weight.copyFromHost(weight.data(), K * N);
+    d_scales.copyFromHost(scales.data(), num_groups * N);
+    d_weight_t.copyFromHost(weight_t.data(), N * K);
+    d_weight_p.copyFromHost(weight_p.data(), N * K);
+    d_scales_t.copyFromHost(scales_t.data(), N * num_groups);
+
+    // 参考：现行标量 transposed dispatch（标准布局）
+    w8a16_matmul(d_input.data(), d_weight.data(), d_scales.data(), d_weight_t.data(),
+                 d_scales_t.data(), d_ref.data(), M, N, K, group_size);
+    // 被测：permuted 入口（置换布局）
+    w8a16_matmul_permuted(d_input.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
+                          d_scales_t.data(), d_perm.data(), M, N, K, group_size);
+    cudaDeviceSynchronize();
+
+    std::vector<half> out_ref(M * N), out_perm(M * N);
+    d_ref.copyToHost(out_ref.data(), M * N);
+    d_perm.copyToHost(out_perm.data(), M * N);
+    cudaDeviceSynchronize();
+
+    int mismatches = 0;
+    for (size_t i = 0; i < out_ref.size(); ++i) {
+        if (memcmp(&out_ref[i], &out_perm[i], sizeof(half)) != 0) {
+            if (mismatches < 4)
+                ADD_FAILURE() << "bitwise mismatch at idx " << i << " (M=" << M << ",N=" << N
+                              << ",K=" << K << "): ref=" << __half2float(out_ref[i])
+                              << " perm=" << __half2float(out_perm[i]);
+            ++mismatches;
+        }
+    }
+    EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K << " total=" << out_ref.size();
+}
+
+TEST_F(W8A16MatMulTest, PermutedFastPathBitwiseMatchesScalarDispatch) {
+    // oproj 形状 N=896,K=896 与 down 形状 N=896,K=4864，覆盖全部 fast M
+    for (int M : {1, 2, 4, 8}) {
+        expectPermutedBitwiseMatches(M, 896, 896, 128);
+        expectPermutedBitwiseMatches(M, 896, 4864, 128);
+    }
+    // 非典型形状：K%128==0 但非生产形状（如 K=256）也必须 bitwise
+    expectPermutedBitwiseMatches(8, 512, 256, 128);
+    // gs%128==0 的大组（gs=256）：向量路径的 scale 同组论证边界
+    expectPermutedBitwiseMatches(4, 896, 896, 256);
+}
+
+TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {
+    // K%128!=0：loader 按同一规则不置换（weight_t 为标准布局），permuted 入口
+    // 应走标准 transposed 调度，输出与 w8a16_matmul 相同。
+    const int M = 1, N = 128, K = 96, group_size = 32;
+    int num_groups = (K + group_size - 1) / group_size;
+
+    std::mt19937                          gen_in(7);
+    std::uniform_real_distribution<float> dist_in(-1.0f, 1.0f);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    for (auto &v : input)
+        v = __float2half(dist_in(gen_in));
+    std::mt19937                       gen_w(8);
+    std::uniform_int_distribution<int> dist_w(-127, 127);
+    std::vector<int8_t>                weight(static_cast<size_t>(K) * N);
+    for (auto &v : weight)
+        v = static_cast<int8_t>(dist_w(gen_w));
+    std::mt19937                          gen_s(9);
+    std::uniform_real_distribution<float> dist_s(0.001f, 0.1f);
+    std::vector<half>                     scales(static_cast<size_t>(num_groups) * N);
+    for (auto &v : scales)
+        v = __float2half(dist_s(gen_s));
+
+    std::vector<int8_t> weight_t(static_cast<size_t>(N) * K);
+    for (int n = 0; n < N; ++n)
+        for (int k = 0; k < K; ++k)
+            weight_t[static_cast<size_t>(n) * K + k] = weight[static_cast<size_t>(k) * N + n];
+    std::vector<half> scales_t(static_cast<size_t>(N) * num_groups);
+    for (int n = 0; n < N; ++n)
+        for (int g = 0; g < num_groups; ++g)
+            scales_t[static_cast<size_t>(n) * num_groups + g] =
+                scales[static_cast<size_t>(g) * N + n];
+
+    DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<int8_t> d_weight(K * N);
+    DeviceBuffer<half>   d_scales(num_groups * N);
+    DeviceBuffer<int8_t> d_weight_t(N * K);
+    DeviceBuffer<half>   d_scales_t(N * num_groups);
+    DeviceBuffer<half>   d_ref(M * N);
+    DeviceBuffer<half>   d_out(M * N);
+
+    d_input.copyFromHost(input.data(), M * K);
+    d_weight.copyFromHost(weight.data(), K * N);
+    d_scales.copyFromHost(scales.data(), num_groups * N);
+    d_weight_t.copyFromHost(weight_t.data(), N * K);
+    d_scales_t.copyFromHost(scales_t.data(), N * num_groups);
+
+    w8a16_matmul(d_input.data(), d_weight.data(), d_scales.data(), d_weight_t.data(),
+                 d_scales_t.data(), d_ref.data(), M, N, K, group_size);
+    w8a16_matmul_permuted(d_input.data(), d_weight.data(), d_scales.data(), d_weight_t.data(),
+                          d_scales_t.data(), d_out.data(), M, N, K, group_size);
+    cudaDeviceSynchronize();
+
+    std::vector<half> out_ref(M * N), out(M * N);
+    d_ref.copyToHost(out_ref.data(), M * N);
+    d_out.copyToHost(out.data(), M * N);
+    cudaDeviceSynchronize();
+    for (size_t i = 0; i < out.size(); ++i)
+        EXPECT_EQ(memcmp(&out_ref[i], &out[i], sizeof(half)), 0) << "idx " << i;
 }

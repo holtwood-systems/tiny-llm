@@ -1,0 +1,25 @@
+B1 round1 A wall_mean=2.4769 cks=389+
+B1 round1 B wall_mean=1.8652 cks=389+
+B1 round2 A wall_mean=2.0135 cks=389+
+B1 round2 B wall_mean=1.7581 cks=389+
+B1 round3 A wall_mean=2.0511 cks=389+
+B1 round3 B wall_mean=1.7984 cks=389+
+B2 round1 A wall_mean=1.8743 cks=318+
+B2 round1 B wall_mean=1.7995 cks=318+
+B2 round2 A wall_mean=1.8669 cks=318+
+B2 round2 B wall_mean=1.8066 cks=318+
+B2 round3 A wall_mean=1.8941 cks=318+
+B2 round3 B wall_mean=1.8384 cks=318+
+B4 round1 A wall_mean=2.6257 cks=318+
+B4 round1 B wall_mean=2.3619 cks=318+
+B4 round2 A wall_mean=2.6259 cks=318+
+B4 round2 B wall_mean=2.3621 cks=318+
+B4 round3 A wall_mean=2.6310 cks=318+
+B4 round3 B wall_mean=2.3602 cks=318+
+B8 round1 A wall_mean=3.3298 cks=318+
+B8 round1 B wall_mean=3.1080 cks=318+
+B8 round2 A wall_mean=3.3375 cks=318+
+B8 round2 B wall_mean=3.1062 cks=318+
+B8 round3 A wall_mean=3.3366 cks=318+
+B8 round3 B wall_mean=3.1059 cks=318+
+AB_DONE

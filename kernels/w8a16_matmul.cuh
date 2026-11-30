@@ -56,6 +56,18 @@ bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight
                                          half *output1, int n1, int M, int K, int group_size,
                                          cudaStream_t stream = 0);
 
+// 列内置换布局专用入口（wo/w2 等非融合投影专用）。weight_t 必须来自
+// transpose_int8_permuted：K%128==0 时按列内置换布局解读，fast path
+// （gs%128==0 且 M∈{1,2,4,8}）走向量化 kernel，输出与标量 transposed 路径
+// bitwise 相同；其余情形交回既有调度（行为见 .cu 注释）。
+void w8a16_matmul_permuted(const half *__restrict__ input,      // [M, K] FP16
+                           const int8_t *__restrict__ weight,   // [K, N] INT8
+                           const half *__restrict__ scales,     // [K/group_size, N] FP16
+                           const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）
+                           const half *__restrict__ scales_t,   // [N, K/group_size] FP16
+                           half *__restrict__ output,           // [M, N] FP16
+                           int M, int N, int K, int group_size, cudaStream_t stream = 0);
+
 // Reference implementation for testing (slower but correct)
 void w8a16_matmul_reference(const half *input, const int8_t *weight, const half *scales,
                             half *output, int M, int N, int K, int group_size,
