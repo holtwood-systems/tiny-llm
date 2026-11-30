@@ -7,6 +7,32 @@
 #include <cuda_runtime.h>
 #include <gtest/gtest.h>
 #include <random>
+
+// 对已有 [N,K] 标准转置布局施加列内置换（out[n*K+pos(r)] = in[n*K+r]）
+static std::vector<int8_t> permuteTransposedCols(const std::vector<int8_t> &weight_t, int N,
+                                                 int K) {
+    std::vector<int8_t> out(static_cast<size_t>(N) * K);
+    for (int n = 0; n < N; ++n)
+        for (int k = 0; k < K; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(n) * K + pos] = weight_t[static_cast<size_t>(n) * K + k];
+        }
+    return out;
+}
+
+// host 端列内置换布局构造（与 transpose_int8_permuted 同一置换定义）
+static std::vector<int8_t> permuteWeightT(const std::vector<int8_t> &weight, int N, int K) {
+    std::vector<int8_t> out(static_cast<size_t>(N) * K);
+    for (int n = 0; n < N; ++n)
+        for (int k = 0; k < K; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(n) * K + pos] = weight[static_cast<size_t>(k) * N + n];
+        }
+    return out;
+}
+
 // #include <rapidcheck.h>
 // NOTE: rapidcheck/gtest is disabled in .cu tests due to GCC 11/12 + nvcc
 // std::function compatibility issues during CI builds.
@@ -715,8 +741,16 @@ static void expectFusedSharedInputBitwise(int M) {
     auto w0 = make_w(n0), w1 = make_w(n1), w2 = make_w(n2);
     auto s0 = make_s(n0), s1 = make_s(n1), s2 = make_s(n2);
 
+    // K%128==0：生产 loader 此时输出列内置换布局，fused 调度走向量化 permuted
+    // kernel。w* 视作 [N,K] 标准转置布局（参考路径），p* 为其列内置换版本
+    // （fused 路径）——两侧逻辑输入相同，输出应 bitwise 一致。
+    auto p0 = permuteTransposedCols(w0, n0, K);
+    auto p1 = permuteTransposedCols(w1, n1, K);
+    auto p2 = permuteTransposedCols(w2, n2, K);
+
     DeviceBuffer<half> d_input(M * K);
     DeviceBuffer<int8_t> dw0(n0 * K), dw1(n1 * K), dw2(n2 * K);
+    DeviceBuffer<int8_t> dp0(n0 * K), dp1(n1 * K), dp2(n2 * K);
     DeviceBuffer<half> ds0(n0 * sr), ds1(n1 * sr), ds2(n2 * sr);
     DeviceBuffer<half> fo0(M * n0), fo1(M * n1), fo2(M * n2);
     DeviceBuffer<half> ro0(M * n0), ro1(M * n1), ro2(M * n2);
@@ -724,13 +758,16 @@ static void expectFusedSharedInputBitwise(int M) {
     dw0.copyFromHost(w0.data(), n0 * K);
     dw1.copyFromHost(w1.data(), n1 * K);
     dw2.copyFromHost(w2.data(), n2 * K);
+    dp0.copyFromHost(p0.data(), n0 * K);
+    dp1.copyFromHost(p1.data(), n1 * K);
+    dp2.copyFromHost(p2.data(), n2 * K);
     ds0.copyFromHost(s0.data(), n0 * sr);
     ds1.copyFromHost(s1.data(), n1 * sr);
     ds2.copyFromHost(s2.data(), n2 * sr);
 
     ASSERT_TRUE(w8a16_matmul3_same_input_transposed(
-        d_input.data(), dw0.data(), ds0.data(), fo0.data(), n0, dw1.data(), ds1.data(), fo1.data(),
-        n1, dw2.data(), ds2.data(), fo2.data(), n2, M, K, group_size));
+        d_input.data(), dp0.data(), ds0.data(), fo0.data(), n0, dp1.data(), ds1.data(), fo1.data(),
+        n1, dp2.data(), ds2.data(), fo2.data(), n2, M, K, group_size));
     // 分开调用的转置 small-M 是参照；非转置指针在本路径不被读取，传入同一转置缓冲即可。
     w8a16_matmul(d_input.data(), dw0.data(), ds0.data(), dw0.data(), ds0.data(), ro0.data(), M,
                  n0, K, group_size);
@@ -751,8 +788,8 @@ static void expectFusedSharedInputBitwise(int M) {
     check(fo1, ro1, n1, "fused3 part1");
     check(fo2, ro2, n2, "fused3 part2");
 
-    ASSERT_TRUE(w8a16_matmul2_same_input_transposed(d_input.data(), dw0.data(), ds0.data(),
-                                                    fo0.data(), n0, dw2.data(), ds2.data(),
+    ASSERT_TRUE(w8a16_matmul2_same_input_transposed(d_input.data(), dp0.data(), ds0.data(),
+                                                    fo0.data(), n0, dp2.data(), ds2.data(),
                                                     fo2.data(), n2, M, K, group_size));
     cudaDeviceSynchronize();
     check(fo0, ro0, n0, "fused2 part0");
@@ -905,18 +942,6 @@ TEST_F(W8A16MatMulTest, Fp16MatmulTransposedMatchesUntransposed) {
 // 与标量 transposed 路径 bitwise 相同 + 非 conforming 回退正确性
 // ─────────────────────────────────────────────────────────────────
 
-// host 端列内置换布局构造（与 transpose_int8_permuted 同一置换定义）
-static std::vector<int8_t> permuteWeightT(const std::vector<int8_t> &weight, int N, int K) {
-    std::vector<int8_t> out(static_cast<size_t>(N) * K);
-    for (int n = 0; n < N; ++n)
-        for (int k = 0; k < K; ++k) {
-            const size_t r = static_cast<size_t>(k);
-            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
-            out[static_cast<size_t>(n) * K + pos] = weight[static_cast<size_t>(k) * N + n];
-        }
-    return out;
-}
-
 // permuted 入口（置换布局）vs 现行标量 transposed dispatch（标准布局）bitwise 对比。
 static void expectPermutedBitwiseMatches(int M, int N, int K, int group_size) {
     int num_groups = (K + group_size - 1) / group_size;
@@ -1063,4 +1088,15 @@ TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {
     cudaDeviceSynchronize();
     for (size_t i = 0; i < out.size(); ++i)
         EXPECT_EQ(memcmp(&out_ref[i], &out[i], sizeof(half)), 0) << "idx " << i;
+}
+
+TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
+    // K%128==0 且 gs%128!=0：布局已置换而向量化路径不支持，fused 必须返回 false
+    // （调用方回退逐投影 permuted 入口，后者强制非转置路径保证正确性）。
+    constexpr int K = 256, N = 64, group_size = 64;
+    DeviceBuffer<half>   input(2 * K), scales(N * (K / group_size)), out(2 * N);
+    DeviceBuffer<int8_t> weight(N * K);
+    EXPECT_FALSE(w8a16_matmul2_same_input_transposed(
+        input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, 2, K, group_size));
 }

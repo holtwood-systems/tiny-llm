@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-11-30：permuted vec4 推广至全部 w8a16 权重（wq/wk/wv/w1/w3）——M=1 逐投影 GEMV 走已落地的 permuted 入口，M∈{2,4,8} 融合 kernel（qkv/gate-up）新增列内置换向量化变体；每 lane k 子集与累加顺序不变，输出与标量路径 bitwise 相同（ctest 285/285 零失败，含融合 bitwise 生产契约口径测试）。FFI 交替 A/B 数字见 `docs/performance/results/2026-11-30-rtx4090-w8a16-permuted-rollup.md`。
 - 2026-11-30：oproj/down 非融合 small-M W8A16 GEMM 改用列内置换布局+向量化解码（scoped 仅 wo/w2）。收益机制经两轮微基准归因：kernel 为内存并行度受限，权重读取 4x 变宽提高每 warp 在途字节并消除逐 k 整数除法；每 lane k 子集与累加顺序不变、输出与原路径 **bitwise 相同**。微基准 combo（oproj+down，24 层冷权重 graph chain）M=2/4/8 分别 −23%/−46%/−30%；FFI 交替 A/B 见 `docs/performance/results/2026-11-30-rtx4090-smallm-permuted-vec4.md`；ctest 284/284 零失败。
 - 2026-11-29：CUPTI Activity kernel 归因（绕过本机 ncu 的 ERR_NVGPUCTRPERM 限制）+ 归因驱动的 greedy argmax 两趟并行归约优化。argmax kernel 每 step 135.9→8.0us（B=8，17×）；交替 A/B 墙钟 B=8 graph −3.5%、B=1 graph −7.9%；ctest 281/282 零失败，graph/eager checksum 逐位一致。证据见 `docs/performance/results/2026-11-29-rtx4090-cupti-kernel-attribution.md`。
 

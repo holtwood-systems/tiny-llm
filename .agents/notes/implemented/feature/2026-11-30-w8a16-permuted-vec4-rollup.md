@@ -1,6 +1,6 @@
 # Agent Note: permuted vec4 推广至 wq/wk/wv/w1/w3（M=1 GEMV 与融合 kernel）
 
-Status: proposed
+Status: implemented
 
 ## Problem
 
@@ -21,7 +21,7 @@ wq/wk/wv/w1/w3 的 data_t 仍是标准布局、解码走标量 stride-32 + 逐 k
 bad_bits=0）。融合 kernel（smallm_fused_transposed Li2/Li3）内循环与标量
 smallm 逐行相同（已核对源码），同一置换语义直接适用。
 
-## Proposal
+## Decision
 
 将 permuted 布局推广到全部剩余 w8a16 权重（wq/wk/wv/w1/w3）：
 
@@ -76,11 +76,20 @@ smallm 逐行相同（已核对源码），同一置换语义直接适用。
 - 只做 M=1 推广不动融合 kernel：范围不完整——B∈{2,4,8} 融合路径仍消费
   同一 data_t，布局必须全路径统一，不可分割。
 
-## Acceptance criteria
+## 结果与代价
 
-- 融合 permuted kernel 与 M=1 推广后 ctest 全量通过（含新增 bitwise 测试：
-  融合 permuted vs 融合标量逐位一致，M∈{2,4,8}×生产形状）。
-- FFI 交替 A/B 给出 B∈{1,2,4,8} 方向与幅度；负结果同样归档。
+- 正确性：ctest 285/285 通过 0 失败。fused bitwise 测试改造为生产契约
+  口径（fused 传 permuted 布局 vs 逐投影标准布局标量路径，M∈{2,4,8} 逐位一致）；
+  新增 gs%128!=0 且 K%128==0 时 fused 拒绝回退测试。
+- FFI 交替 A/B（RTX 4090，qwen2.5-0.5b Q4_K_M，graph on，3 轮交替，
+  A=wo/w2-only permuted（3258599）、B=全量推广）：
+  B=1 1.7951→1.6910ms/step（−5.8%）、B=2 1.8033→1.6981（−5.8%）、
+  B=4 2.3625→1.9958（−15.5%，逐轮极稳定）、B=8 3.1090→3.0588（−1.6%）。
+  每个 B 值内 checksum canary 逐位一致。形态与微基准 kernel 级 M=4 峰值
+  一致。详见 `docs/performance/results/2026-11-30-rtx4090-w8a16-permuted-rollup.md`。
+- 代价：全部 w8a16 权重 data_t 均为列内置换布局，任何未来直接消费 data_t 的
+  新 kernel 必须知晓契约；K%128==0 且 gs%128!=0 时 fused 路径退回逐投影
+  （生产不存在）。
 
 ## Risks
 

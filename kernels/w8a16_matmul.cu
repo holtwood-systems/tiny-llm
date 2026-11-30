@@ -591,6 +591,70 @@ __global__ void w8a16_matmul_smallm_fused_transposed_kernel(
     }
 }
 
+// 列内置换布局的融合向量化解码 kernel（fast path，要求 K%128==0 且
+// group_size%128==0）。布局契约与 bitwise 论证同 w8a16_matmul_smallm_permuted_
+// kernel：每 lane 的 k 子集与累加顺序与标量 fused_transposed kernel 完全一致，
+// 输出 bitwise 相同。外层 flat_col→operand 映射与标量版逐行相同。
+template <int MVAL, int COUNT>
+__global__ void w8a16_matmul_smallm_fused_permuted_kernel(
+    const half *__restrict__ input, W8A16SmallMOperands<COUNT> operands, int total_n, int K,
+    int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int flat_col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (flat_col >= total_n) return;
+
+    int base = 0;
+    int col = 0;
+    int out_n = 0;
+    const int8_t *weight_p = nullptr;
+    const half   *scales_t = nullptr;
+    half         *output = nullptr;
+#pragma unroll
+    for (int part = 0; part < COUNT; ++part) {
+        const int part_end = base + operands.ops[part].N;
+        if (flat_col < part_end && output == nullptr) {
+            col = flat_col - base;
+            out_n = operands.ops[part].N;
+            weight_p = operands.ops[part].weight_t;
+            scales_t = operands.ops[part].scales_t;
+            output = operands.ops[part].output;
+        }
+        base = part_end;
+    }
+    if (output == nullptr) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float      acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) acc[m] = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        const int      k0 = lane + 128 * g;
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int   k = k0 + 32 * j;
+            const float w = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+#pragma unroll
+            for (int m = 0; m < MVAL; ++m) {
+                acc[m] += __half2float(input[(size_t)m * K + k]) * w;
+            }
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * out_n + col] = __float2half(sum);
+    }
+}
+
 template <int COUNT>
 static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, int M, int K,
                               int group_size, cudaStream_t stream) {
@@ -610,18 +674,42 @@ static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, 
     W8A16SmallMOperands<COUNT> operands{};
     for (int i = 0; i < COUNT; ++i) operands.ops[i] = ops[i];
 
+    // 布局分流（与 loader 的 transpose_int8_permuted 同一 K%128 规则）：
+    // K%128==0 时 data_t 为列内置换布局——gs%128==0 走向量化 permuted kernel
+    // （bitwise 等价），gs%128!=0（生产不存在）拒绝融合、由调用方回退逐投影
+    // permuted 入口；K%128!=0 时布局为标准转置，沿用标量 fused kernel。
+    const bool layout_permuted = (K % 128 == 0);
+    if (layout_permuted && group_size % 128 != 0) {
+        return false;
+    }
+
     switch (M) {
     case 2:
-        w8a16_matmul_smallm_fused_transposed_kernel<2, COUNT><<<grid, block, 0, stream>>>(
-            input, operands, total_n, K, group_size);
+        if (layout_permuted) {
+            w8a16_matmul_smallm_fused_permuted_kernel<2, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        } else {
+            w8a16_matmul_smallm_fused_transposed_kernel<2, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        }
         return true;
     case 4:
-        w8a16_matmul_smallm_fused_transposed_kernel<4, COUNT><<<grid, block, 0, stream>>>(
-            input, operands, total_n, K, group_size);
+        if (layout_permuted) {
+            w8a16_matmul_smallm_fused_permuted_kernel<4, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        } else {
+            w8a16_matmul_smallm_fused_transposed_kernel<4, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        }
         return true;
     case 8:
-        w8a16_matmul_smallm_fused_transposed_kernel<8, COUNT><<<grid, block, 0, stream>>>(
-            input, operands, total_n, K, group_size);
+        if (layout_permuted) {
+            w8a16_matmul_smallm_fused_permuted_kernel<8, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        } else {
+            w8a16_matmul_smallm_fused_transposed_kernel<8, COUNT><<<grid, block, 0, stream>>>(
+                input, operands, total_n, K, group_size);
+        }
         return true;
     default:
         return false;

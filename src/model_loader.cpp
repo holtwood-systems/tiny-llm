@@ -337,15 +337,15 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 return Result<half *>::ok(r.value());
             };
 
-            if (auto r = load_qw(lw.wq, {"attn_q.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.wq, {"attn_q.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.wk, {"attn_k.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.wk, {"attn_k.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.wv, {"attn_v.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.wv, {"attn_v.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
@@ -355,7 +355,7 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.w1, {"ffn_gate.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.w1, {"ffn_gate.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
@@ -363,7 +363,7 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
-            if (auto r = load_qw(lw.w3, {"ffn_up.weight"}); r.isErr()) {
+            if (auto r = load_qw(lw.w3, {"ffn_up.weight"}, /*permuted=*/true); r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err(r.error());
             }
@@ -571,21 +571,21 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
             int inter = config.intermediate_dim;
 
             // Q, K, V, O projections
-            auto r = load_qweight(lw.wq, hidden, hidden);
+            auto r = load_qweight(lw.wq, hidden, hidden, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
                                                  " wq: " + r.error());
             }
 
-            r = load_qweight(lw.wk, hidden, kv_dim);
+            r = load_qweight(lw.wk, hidden, kv_dim, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
                                                  " wk: " + r.error());
             }
 
-            r = load_qweight(lw.wv, hidden, kv_dim);
+            r = load_qweight(lw.wv, hidden, kv_dim, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
@@ -600,7 +600,7 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
             }
 
             // FFN weights
-            r = load_qweight(lw.w1, hidden, inter);
+            r = load_qweight(lw.w1, hidden, inter, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +
@@ -614,7 +614,7 @@ Result<ModelWeights> ModelLoader::loadBin(const std::string &path, const ModelCo
                                                  " w2: " + r.error());
             }
 
-            r = load_qweight(lw.w3, hidden, inter);
+            r = load_qweight(lw.w3, hidden, inter, /*permuted=*/true);
             if (r.isErr()) {
                 cleanup_on_error();
                 return Result<ModelWeights>::err("Layer " + std::to_string(layer) +

@@ -478,13 +478,13 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     const half *x = ws_->norm_output;
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
                                kv_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
                               weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
                               weights_.wq.group_size, stream);
-        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
                               weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
                               weights_.wk.group_size, stream);
-        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
                               weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
                               weights_.wv.group_size, stream);
     }
@@ -613,19 +613,19 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
                                num_heads * head_dim, num_kv_heads * head_dim, hidden_dim,
                                stream)) {
-        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
                               weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
                               hidden_dim, weights_.wq.group_size, stream);
 
         // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
         // head_dim]
-        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
                               weights_.wk.scales_t, ws_->k_buf, num_tokens, num_kv_heads * head_dim,
                               hidden_dim, weights_.wk.group_size, stream);
 
         // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
         // head_dim]
-        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
                               weights_.wv.scales_t, ws_->v_buf, num_tokens, num_kv_heads * head_dim,
                               hidden_dim, weights_.wv.group_size, stream);
     }
@@ -694,13 +694,13 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
     // group_size 各用各的，见 attention() 内说明）
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
                                num_heads * head_dim, kv_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
                               weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
                               hidden_dim, weights_.wq.group_size, stream);
-        kernels::w8a16_matmul(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
                               weights_.wk.scales_t, ws_->k_buf, num_tokens, kv_dim, hidden_dim,
                               weights_.wk.group_size, stream);
-        kernels::w8a16_matmul(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
                               weights_.wv.scales_t, ws_->v_buf, num_tokens, kv_dim, hidden_dim,
                               weights_.wv.group_size, stream);
     }
@@ -827,12 +827,12 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
     // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
     if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
                                   intermediate_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
                               weights_.w1.scales_t, ws_->ffn_gate, num_tokens, intermediate_dim,
                               hidden_dim, weights_.w1.group_size, stream);
 
         // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-        kernels::w8a16_matmul(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
+        kernels::w8a16_matmul_permuted(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
                               weights_.w3.scales_t, ws_->ffn_up, num_tokens, intermediate_dim,
                               hidden_dim, weights_.w3.group_size, stream);
     }
