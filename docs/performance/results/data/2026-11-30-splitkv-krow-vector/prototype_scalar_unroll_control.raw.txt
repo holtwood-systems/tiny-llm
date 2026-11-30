@@ -1,0 +1,16 @@
+B8S8
+bitwise partial bad=0/59136 maxabsdiff=0 output_bad=0/7168
+round0 prod=492.1us vec8=487.8us delta=-0.87%
+round1 prod=492.1us vec8=487.5us delta=-0.94%
+round2 prod=492.1us vec8=487.7us delta=-0.90%
+round3 prod=492.1us vec8=487.7us delta=-0.90%
+reverse0 vec8=487.8us prod=492.1us delta=-0.89%
+reverse1 vec8=487.6us prod=492.2us delta=-0.94%
+B1S16
+bitwise partial bad=0/14784 maxabsdiff=0 output_bad=0/896
+round0 prod=196.8us vec8=193.8us delta=-1.49%
+round1 prod=196.8us vec8=193.8us delta=-1.51%
+round2 prod=196.7us vec8=193.8us delta=-1.47%
+round3 prod=196.7us vec8=193.8us delta=-1.49%
+reverse0 vec8=193.8us prod=196.7us delta=-1.49%
+reverse1 vec8=193.8us prod=196.7us delta=-1.49%

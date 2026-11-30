@@ -2,6 +2,7 @@
 #include "tiny_llm/cuda_utils.h"
 #include "warp_utils.cuh"
 #include <cfloat>
+#include <cstdint>
 
 namespace tiny_llm {
 namespace kernels {
@@ -129,6 +130,45 @@ struct ContiguousRows {
     __device__ __forceinline__ const half *v_row(int pos) { return v + pos * stride; }
 };
 
+__device__ __forceinline__ float qk_dot_scalar(const half *q_smem, const half *k_pos,
+                                               int head_dim) {
+    float score = 0.0f;
+    for (int d = 0; d < head_dim; ++d) {
+        score += __half2float(q_smem[d]) * __half2float(k_pos[d]);
+    }
+    return score;
+}
+
+__device__ __forceinline__ float qk_half2_low(uint32_t x) {
+    const half2 h = *reinterpret_cast<const half2 *>(&x);
+    return __low2float(h);
+}
+
+__device__ __forceinline__ float qk_half2_high(uint32_t x) {
+    const half2 h = *reinterpret_cast<const half2 *>(&x);
+    return __high2float(h);
+}
+
+template <int kHeadDim>
+__device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_pos,
+                                             int head_dim) {
+    const int limit = kHeadDim != 0 ? kHeadDim : head_dim;
+    float     score = 0.0f;
+#pragma unroll
+    for (int d = 0; d < limit; d += 8) {
+        const uint4 u = *reinterpret_cast<const uint4 *>(k_pos + d);
+        score += __half2float(q_smem[d + 0]) * qk_half2_low(u.x);
+        score += __half2float(q_smem[d + 1]) * qk_half2_high(u.x);
+        score += __half2float(q_smem[d + 2]) * qk_half2_low(u.y);
+        score += __half2float(q_smem[d + 3]) * qk_half2_high(u.y);
+        score += __half2float(q_smem[d + 4]) * qk_half2_low(u.z);
+        score += __half2float(q_smem[d + 5]) * qk_half2_high(u.z);
+        score += __half2float(q_smem[d + 6]) * qk_half2_low(u.w);
+        score += __half2float(q_smem[d + 7]) * qk_half2_high(u.w);
+    }
+    return score;
+}
+
 // 共享的 decode online-softmax 循环。累加顺序、__expf 与 final normalize 与抽取前
 // 逐字相同。
 //
@@ -157,9 +197,15 @@ decode_online_softmax_range(const half *q_smem, half *output, float *scores, flo
         // Step 1: scores s_i = scale * (Q dot K_i) for this tile.
         for (int i = tid; i < tile_size; i += nthreads) {
             const half *k_pos = rows.k_row(tile_start + i);
-            float       score = 0.0f;
-            for (int d = 0; d < head_dim; ++d) {
-                score += __half2float(q_smem[d]) * __half2float(k_pos[d]);
+            const bool  vec_ok =
+                (head_dim % 8) == 0 && (reinterpret_cast<uintptr_t>(k_pos) & 0xf) == 0;
+            float score = 0.0f;
+            if (vec_ok && head_dim == 64) {
+                score = qk_dot_vec8<64>(q_smem, k_pos, head_dim);
+            } else if (vec_ok) {
+                score = qk_dot_vec8<0>(q_smem, k_pos, head_dim);
+            } else {
+                score = qk_dot_scalar(q_smem, k_pos, head_dim);
             }
             scores[i] = score * scale;
         }

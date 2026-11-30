@@ -1,0 +1,32 @@
+---B8S8
+bitwise partial bad=0/59136 maxabsdiff=0 output_bad=0/7168
+round0 prod=492.2us vec8=230.2us delta=-53.24%
+round1 prod=492.1us vec8=230.4us delta=-53.19%
+round2 prod=492.1us vec8=230.3us delta=-53.21%
+round3 prod=492.2us vec8=230.4us delta=-53.19%
+reverse0 vec8=230.2us prod=492.3us delta=-53.25%
+reverse1 vec8=230.3us prod=492.2us delta=-53.22%
+---B8S16
+bitwise partial bad=0/118272 maxabsdiff=0 output_bad=0/7168
+round0 prod=610.3us vec8=254.4us delta=-58.32%
+round1 prod=609.9us vec8=254.5us delta=-58.27%
+round2 prod=609.8us vec8=254.6us delta=-58.25%
+round3 prod=610.3us vec8=254.6us delta=-58.29%
+reverse0 vec8=254.5us prod=610.4us delta=-58.31%
+reverse1 vec8=254.3us prod=609.2us delta=-58.27%
+---B1S8
+bitwise partial bad=0/7392 maxabsdiff=0 output_bad=0/896
+round0 prod=226.9us vec8=153.2us delta=-32.51%
+round1 prod=226.9us vec8=153.2us delta=-32.49%
+round2 prod=227.0us vec8=153.2us delta=-32.50%
+round3 prod=226.9us vec8=153.2us delta=-32.48%
+reverse0 vec8=153.1us prod=226.9us delta=-32.51%
+reverse1 vec8=153.1us prod=226.9us delta=-32.52%
+---B1S16
+bitwise partial bad=0/14784 maxabsdiff=0 output_bad=0/896
+round0 prod=217.7us vec8=160.4us delta=-26.33%
+round1 prod=217.7us vec8=160.4us delta=-26.31%
+round2 prod=217.7us vec8=160.4us delta=-26.33%
+round3 prod=217.6us vec8=160.4us delta=-26.32%
+reverse0 vec8=160.4us prod=217.7us delta=-26.31%
+reverse1 vec8=160.3us prod=217.7us delta=-26.34%

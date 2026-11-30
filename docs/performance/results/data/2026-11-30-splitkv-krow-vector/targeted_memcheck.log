@@ -1,0 +1,53 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = PagedDirectTest.*:PagedDispatchTest.SplitKv*:PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass:FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+[==========] Running 12 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+[2026-11-30 12:56:06.078] [info] [477146] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_477146.gguf
+[2026-11-30 12:56:06.078] [info] [477146] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-30 12:56:06.078] [info] [477146] GGUF parsing complete. Data offset: 2304
+[2026-11-30 12:56:06.078] [info] [477146] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-30 12:56:06.078] [info] [477146] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_477146.gguf
+[2026-11-30 12:56:06.078] [info] [477146] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_477146.gguf
+[2026-11-30 12:56:06.078] [info] [477146] GGUF header: version=3, tensors=20, metadata_entries=10
+[2026-11-30 12:56:06.078] [info] [477146] GGUF parsing complete. Data offset: 2304
+[2026-11-30 12:56:06.078] [info] [477146] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-11-30 12:56:06.078] [info] [477146] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-11-30 12:56:06.252] [info] [477146] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar (692 ms)
+[----------] 1 test from FfiPagedDispatchTest (692 ms total)
+
+[----------] 5 tests from PagedDirectTest
+[ RUN      ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[       OK ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle (57 ms)
+[ RUN      ] PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows
+[       OK ] PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows (1 ms)
+[ RUN      ] PagedDirectTest.EmptyVisibleWindowMatchesLegacy
+[       OK ] PagedDirectTest.EmptyVisibleWindowMatchesLegacy (0 ms)
+[ RUN      ] PagedDirectTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] PagedDirectTest.ShortBlockTableIsGuardedWithoutFault (0 ms)
+[ RUN      ] PagedDirectTest.MultiLayerPoolOffsetIsAddressable
+[       OK ] PagedDirectTest.MultiLayerPoolOffsetIsAddressable (2 ms)
+[----------] 5 tests from PagedDirectTest (63 ms total)
+
+[----------] 6 tests from PagedDispatchTest
+[ RUN      ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+[       OK ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath (16 ms)
+[ RUN      ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+[2026-11-30 12:56:06.666] [warning] [477146] TLLM_PAGED_ATTENTION=legacy: decode 走 legacy gather 路径（direct 被显式关闭）
+[       OK ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass (32 ms)
+[ RUN      ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+[       OK ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits (49 ms)
+[ RUN      ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (16 ms)
+[ RUN      ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+[       OK ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials (33 ms)
+[ RUN      ] PagedDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] PagedDispatchTest.SplitKvDoesNotAffectPrefill (16 ms)
+[----------] 6 tests from PagedDispatchTest (165 ms total)
+
+[----------] Global test environment tear-down
+[==========] 12 tests from 3 test suites ran. (921 ms total)
+[  PASSED  ] 12 tests.
+========= ERROR SUMMARY: 0 errors
