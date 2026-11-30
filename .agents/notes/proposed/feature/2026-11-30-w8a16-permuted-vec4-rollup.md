@@ -38,6 +38,32 @@ smallm 逐行相同（已核对源码），同一置换语义直接适用。
 986us 均为权重流主导，参照 oproj/down 微基准 M=2/4 −23%/−46% 与 M=1 GEMV
 已贴地板但 vec4 仍有 −23%（M=2 combo）的实测，预期 kernel 级 −15%~−30%。
 
+## 实现设计（已定型，2026-11-30 会话确认）
+
+1. `launchSmallMFused` 内部 dispatch（kernels/w8a16_matmul.cu ~line 600）：
+   K%128==0 且 gs%128==0 → 新增 `w8a16_matmul_smallm_fused_permuted_kernel
+   <MVAL,COUNT>`（内层解码照抄 smallm_permuted：uint32 在 g*32+lane、scale
+   每组一次 srow[(128*g)/gs]、k0=lane+128g、j 步进 32；外层 flat_col→part
+   映射照抄标量 fused kernel）；K%128!=0 → 现有标量 fused（布局未置换）；
+   K%128==0 且 gs%128!=0 → 返回 false（生产不存在）。**不改函数签名，
+   transformer 融合调用点（行 111/121）零改动**。
+2. transformer 逐投影 `w8a16_matmul` → `w8a16_matmul_permuted` 共 11 处：
+   行 481/484/487、616/622/628、697/700/703（q/k/v x3 组）与 830/835
+   （w1/w3）。大 M prefill 也安全（permuted 入口大 M 走非转置 tiled）。
+3. loader：GGUF 路径 load_qw 对 wq/wk/wv/w1/w3 加 permuted=true（5 处，
+   参照 wo/w2 已落地的写法）；binary 路径 load_qweight 同 5 处。
+4. 测试：fused permuted bitwise——对比 tryFused 路径 vs 逐投影参考输出
+   逐位一致（可在 test_w8a16_matmul.cu 仿照 permuted bitwise 测试构造
+   2/3-operand 情形）；M=1 推广已由既有 PermutedFastPath 测试覆盖机制。
+5. 验证链：远程 build_tllm.sh + build_tllm_tests.sh + ctest → FFI 交替 A/B
+   （/tmp/prep_ab.sh 模式：stash 构建 baseline lib+harness A、恢复构建 B；
+   /tmp/ab_permuted.sh 交替脚本模式，B∈{1,2,4,8} 3 轮）→ 笔记转 implemented
+   + CHANGELOG + verify-notes rc=0 → 提交推送。harness 重编译必须链接新
+   libtiny_llm.a。eager CUPTI 归因数据在
+   docs/performance/results/data/2026-11-30-cupti-attribution-post-permuted/。
+6. 远程机器 root@222.210.35.170:40000；归因 harness bench_ab_A/B 在
+   /root/holtwood-work/attrib/；构建脚本 build_tllm.sh/build_tllm_tests.sh。
+
 ## Alternatives considered
 
 - lm head 优化：不立项。289-313us 已达纯读带宽地板的 1.06-1.15×。
