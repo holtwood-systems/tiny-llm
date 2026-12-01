@@ -78,9 +78,9 @@ __device__ float g_argmax_part_values[kArgmaxParallelRows * kArgmaxSlices];
 __device__ int   g_argmax_part_indices[kArgmaxParallelRows * kArgmaxSlices];
 
 __global__ void greedy_argmax_partial_kernel(const half *logits, int vocab_size) {
-    const int row = blockIdx.y;
-    const int slice = blockIdx.x;
-    const int tid = threadIdx.x;
+    const int   row = blockIdx.y;
+    const int   slice = blockIdx.x;
+    const int   tid = threadIdx.x;
     const half *row_logits = logits + static_cast<size_t>(row) * vocab_size;
 
     const int chunk = (vocab_size + kArgmaxSlices - 1) / kArgmaxSlices;
@@ -128,8 +128,8 @@ __global__ void greedy_argmax_reduce_kernel(const half *logits, int vocab_size, 
     }
 
     const int slot = row * kArgmaxSlices + tid;
-    float best_value = tid < kArgmaxSlices ? g_argmax_part_values[slot] : -INFINITY;
-    int   best_index = tid < kArgmaxSlices ? g_argmax_part_indices[slot] : vocab_size;
+    float     best_value = tid < kArgmaxSlices ? g_argmax_part_values[slot] : -INFINITY;
+    int       best_index = tid < kArgmaxSlices ? g_argmax_part_indices[slot] : vocab_size;
 
     for (int offset = kArgmaxSlices / 2; offset > 0; offset /= 2) {
         const float other_value = __shfl_xor_sync(0xffffffffu, best_value, offset);

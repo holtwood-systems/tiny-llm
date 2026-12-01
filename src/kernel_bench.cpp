@@ -133,8 +133,8 @@ double benchW8A16(const char *name, const char *shape, int M, int N, int K, int 
 // 输出列：route,shape,ms,verify  （M=1xB = B 次 M=1 调用；M=B = 单次批量调用）
 // ---------------------------------------------------------------------------
 void cpuW8A16Ref(const std::vector<__half> &input, const std::vector<int8_t> &weight,
-                 const std::vector<__half> &scales, std::vector<float> &out, int M, int N,
-                 int K, int group_size) {
+                 const std::vector<__half> &scales, std::vector<float> &out, int M, int N, int K,
+                 int group_size) {
     const int scale_rows = (K + group_size - 1) / group_size;
     out.assign(static_cast<size_t>(M) * N, 0.0f);
     for (int m = 0; m < M; ++m) {
@@ -152,17 +152,20 @@ void cpuW8A16Ref(const std::vector<__half> &input, const std::vector<int8_t> &we
 }
 
 void benchW8A16SmallM(int M, int N, int K, int group_size, int warmup, int iters) {
-    const int    scale_rows = (K + group_size - 1) / group_size;
-    std::mt19937 rng(20261110 + M * 131 + N + K);
+    const int                             scale_rows = (K + group_size - 1) / group_size;
+    std::mt19937                          rng(20261110 + M * 131 + N + K);
     std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
     std::uniform_int_distribution<int>    idist(-127, 127);
 
     std::vector<__half> h_input(static_cast<size_t>(M) * K);
     std::vector<int8_t> h_weight(static_cast<size_t>(K) * N);
     std::vector<__half> h_scales(static_cast<size_t>(scale_rows) * N);
-    for (auto &v : h_input) v = __float2half(dist(rng));
-    for (auto &v : h_weight) v = static_cast<int8_t>(idist(rng));
-    for (auto &v : h_scales) v = __float2half(0.01f + 0.01f * std::fabs(dist(rng)));
+    for (auto &v : h_input)
+        v = __float2half(dist(rng));
+    for (auto &v : h_weight)
+        v = static_cast<int8_t>(idist(rng));
+    for (auto &v : h_scales)
+        v = __float2half(0.01f + 0.01f * std::fabs(dist(rng)));
 
     __half *d_input = nullptr, *d_scales = nullptr, *d_output = nullptr;
     int8_t *d_weight = nullptr, *d_weight_t = nullptr;
@@ -186,12 +189,11 @@ void benchW8A16SmallM(int M, int N, int K, int group_size, int warmup, int iters
 
     // 独立 CPU 参考校验 M=B 路由结果（容差：fp16 累加，rel 1e-2 + abs 5e-2）
     check(cudaMemset(d_output, 0, static_cast<size_t>(M) * N * sizeof(__half)), "memset out");
-    tiny_llm::kernels::w8a16_matmul(d_input, d_weight, d_scales, d_weight_t, d_scales_t,
-                                    d_output, M, N, K, group_size, 0);
+    tiny_llm::kernels::w8a16_matmul(d_input, d_weight, d_scales, d_weight_t, d_scales_t, d_output,
+                                    M, N, K, group_size, 0);
     check(cudaDeviceSynchronize(), "sync after verify call");
     std::vector<__half> h_out(static_cast<size_t>(M) * N);
-    check(cudaMemcpy(h_out.data(), d_output, h_out.size() * sizeof(__half),
-                     cudaMemcpyDeviceToHost),
+    check(cudaMemcpy(h_out.data(), d_output, h_out.size() * sizeof(__half), cudaMemcpyDeviceToHost),
           "copy out");
     std::vector<float> ref;
     cpuW8A16Ref(h_input, h_weight, h_scales, ref, M, N, K, group_size);
@@ -207,10 +209,9 @@ void benchW8A16SmallM(int M, int N, int K, int group_size, int warmup, int iters
     const double ms_m1xb = bench(
         [&] {
             for (int r = 0; r < M; ++r) {
-                tiny_llm::kernels::w8a16_matmul(d_input + static_cast<size_t>(r) * K, d_weight,
-                                                d_scales, d_weight_t, d_scales_t,
-                                                d_output + static_cast<size_t>(r) * N, 1, N, K,
-                                                group_size, 0);
+                tiny_llm::kernels::w8a16_matmul(
+                    d_input + static_cast<size_t>(r) * K, d_weight, d_scales, d_weight_t,
+                    d_scales_t, d_output + static_cast<size_t>(r) * N, 1, N, K, group_size, 0);
             }
         },
         warmup, iters);
@@ -224,8 +225,8 @@ void benchW8A16SmallM(int M, int N, int K, int group_size, int warmup, int iters
         warmup, iters);
 
     std::printf("M=1x%d,K=%d,N=%d,%.4f,%s\n", M, K, N, ms_m1xb, ok ? "ok" : "VERIFY_FAIL");
-    std::printf("M=%d,K=%d,N=%d,%.4f,%s(max_abs=%.4f)\n", M, K, N, ms_mb,
-                ok ? "ok" : "VERIFY_FAIL", max_abs);
+    std::printf("M=%d,K=%d,N=%d,%.4f,%s(max_abs=%.4f)\n", M, K, N, ms_mb, ok ? "ok" : "VERIFY_FAIL",
+                max_abs);
 
     check(cudaFree(d_input), "free input");
     check(cudaFree(d_weight), "free weight");
@@ -247,10 +248,10 @@ int runSmallMBench() {
     // Qwen2.5-0.5B 真实层形状：q/o 896→896，k/v 896→128，gate/up 896→4864，
     // down 4864→896；group_size=128（model_loader 统一）。
     for (int M : {1, 2, 4, 8}) {
-        benchW8A16SmallM(M, 896, 896, 128, 20, 200);   // q/o
-        benchW8A16SmallM(M, 128, 896, 128, 20, 200);   // k/v
-        benchW8A16SmallM(M, 4864, 896, 128, 20, 200);  // gate/up
-        benchW8A16SmallM(M, 896, 4864, 128, 20, 200);  // down
+        benchW8A16SmallM(M, 896, 896, 128, 20, 200);  // q/o
+        benchW8A16SmallM(M, 128, 896, 128, 20, 200);  // k/v
+        benchW8A16SmallM(M, 4864, 896, 128, 20, 200); // gate/up
+        benchW8A16SmallM(M, 896, 4864, 128, 20, 200); // down
     }
     return 0;
 }

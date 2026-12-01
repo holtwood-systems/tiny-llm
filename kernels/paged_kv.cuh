@@ -39,10 +39,9 @@ void paged_scatter_blocks_kv(const half *src_k, half *pool_k, const half *src_v,
                              const int *block_table, int num_tokens, int position, int block_size,
                              int chunk_dim, int max_num_blocks, cudaStream_t stream = 0);
 void paged_scatter_blocks_kv_dev(const half *src_k, half *pool_k, const half *src_v, half *pool_v,
-                                 const int *block_table, int num_tokens,
-                                 const int *position_dev, int block_size, int chunk_dim,
-                                 int max_num_blocks, cudaStream_t stream = 0);
-
+                                 const int *block_table, int num_tokens, const int *position_dev,
+                                 int block_size, int chunk_dim, int max_num_blocks,
+                                 cudaStream_t stream = 0);
 
 // Batch decode fast path: one token per row, contiguous block-table rows with
 // fixed stride. Writes each row's K/V using that row's device position. Invalid

@@ -1686,56 +1686,74 @@ TEST(PagedKvTest, PagedScatterKVMatchesSeparateKernels) {
 
 TEST(PagedKvTest, PagedScatterKVBatchMatchesRowwiseKernels) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
-    const int batch=4, block_size=16, chunk_dim=128, table_stride=4, pool_blocks=8;
-    const int n=batch*chunk_dim, pool_n=pool_blocks*block_size*chunk_dim;
-    std::vector<int> tables(batch*table_stride,0);
-    for(int r=0;r<batch;r++){
-        tables[r*table_stride+0]=(r*2)%pool_blocks;
-        tables[r*table_stride+1]=(r*2+3)%pool_blocks;
+    const int        batch = 4, block_size = 16, chunk_dim = 128, table_stride = 4, pool_blocks = 8;
+    const int        n = batch * chunk_dim, pool_n = pool_blocks * block_size * chunk_dim;
+    std::vector<int> tables(batch * table_stride, 0);
+    for (int r = 0; r < batch; r++) {
+        tables[r * table_stride + 0] = (r * 2) % pool_blocks;
+        tables[r * table_stride + 1] = (r * 2 + 3) % pool_blocks;
     }
-    const std::vector<int> positions={0,1,15,17};
-    const auto src_k=randomFp16(n,31),src_v=randomFp16(n,37);
-    DeviceBuffer<half> dk(n),dv(n),refk(pool_n),refv(pool_n),fusk(pool_n),fusv(pool_n);
-    DeviceBuffer<int> dt(tables.size()),dp(positions.size());
-    dk.copyFromHost(src_k.data(),n);dv.copyFromHost(src_v.data(),n);
-    dt.copyFromHost(tables.data(),tables.size());dp.copyFromHost(positions.data(),positions.size());
-    cudaMemset(refk.data(),0,pool_n*sizeof(half));cudaMemset(refv.data(),0,pool_n*sizeof(half));
-    cudaMemset(fusk.data(),0,pool_n*sizeof(half));cudaMemset(fusv.data(),0,pool_n*sizeof(half));
-    for(int r=0;r<batch;r++){
-        kernels::paged_scatter_blocks_kv_dev(dk.data()+r*chunk_dim,refk.data(),dv.data()+r*chunk_dim,
-                                             refv.data(),dt.data()+r*table_stride,1,dp.data()+r,
-                                             block_size,chunk_dim,pool_blocks);
+    const std::vector<int> positions = {0, 1, 15, 17};
+    const auto             src_k = randomFp16(n, 31), src_v = randomFp16(n, 37);
+    DeviceBuffer<half>     dk(n), dv(n), refk(pool_n), refv(pool_n), fusk(pool_n), fusv(pool_n);
+    DeviceBuffer<int>      dt(tables.size()), dp(positions.size());
+    dk.copyFromHost(src_k.data(), n);
+    dv.copyFromHost(src_v.data(), n);
+    dt.copyFromHost(tables.data(), tables.size());
+    dp.copyFromHost(positions.data(), positions.size());
+    cudaMemset(refk.data(), 0, pool_n * sizeof(half));
+    cudaMemset(refv.data(), 0, pool_n * sizeof(half));
+    cudaMemset(fusk.data(), 0, pool_n * sizeof(half));
+    cudaMemset(fusv.data(), 0, pool_n * sizeof(half));
+    for (int r = 0; r < batch; r++) {
+        kernels::paged_scatter_blocks_kv_dev(
+            dk.data() + r * chunk_dim, refk.data(), dv.data() + r * chunk_dim, refv.data(),
+            dt.data() + r * table_stride, 1, dp.data() + r, block_size, chunk_dim, pool_blocks);
     }
-    kernels::paged_scatter_blocks_kv_batch_dev(dk.data(),fusk.data(),dv.data(),fusv.data(),dt.data(),
-                                               batch,table_stride,dp.data(),block_size,chunk_dim,
-                                               pool_blocks);
+    kernels::paged_scatter_blocks_kv_batch_dev(dk.data(), fusk.data(), dv.data(), fusv.data(),
+                                               dt.data(), batch, table_stride, dp.data(),
+                                               block_size, chunk_dim, pool_blocks);
     cudaDeviceSynchronize();
-    std::vector<half> ark(pool_n),afk(pool_n),arv(pool_n),afv(pool_n);
-    refk.copyToHost(ark.data(),pool_n);fusk.copyToHost(afk.data(),pool_n);
-    refv.copyToHost(arv.data(),pool_n);fusv.copyToHost(afv.data(),pool_n);
+    std::vector<half> ark(pool_n), afk(pool_n), arv(pool_n), afv(pool_n);
+    refk.copyToHost(ark.data(), pool_n);
+    fusk.copyToHost(afk.data(), pool_n);
+    refv.copyToHost(arv.data(), pool_n);
+    fusv.copyToHost(afv.data(), pool_n);
     cudaDeviceSynchronize();
-    for(int i=0;i<pool_n;i++){
-        EXPECT_EQ(__half2float(ark[i]),__half2float(afk[i]))<<"k "<<i;
-        EXPECT_EQ(__half2float(arv[i]),__half2float(afv[i]))<<"v "<<i;
+    for (int i = 0; i < pool_n; i++) {
+        EXPECT_EQ(__half2float(ark[i]), __half2float(afk[i])) << "k " << i;
+        EXPECT_EQ(__half2float(arv[i]), __half2float(afv[i])) << "v " << i;
     }
 }
 
 TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
-    const int block_size=16, chunk_dim=128, visible_tokens=17, pool_blocks=8;
-    const std::vector<int> block_table={3,7};
-    const int n=visible_tokens*chunk_dim, pool_n=pool_blocks*block_size*chunk_dim;
-    const std::vector<half> src_k=randomFp16(pool_n,23),src_v=randomFp16(pool_n,29);
-    DeviceBuffer<half> pk(pool_n),pv(pool_n),kr(n),vr(n),kf(n),vf(n);
-    DeviceBuffer<int> bt(block_table.size());
-    pk.copyFromHost(src_k.data(),pool_n);pv.copyFromHost(src_v.data(),pool_n);bt.copyFromHost(block_table.data(),block_table.size());
-    kernels::paged_gather_blocks(kr.data(),pk.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
-    kernels::paged_gather_blocks(vr.data(),pv.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
-    kernels::paged_gather_blocks_kv(kf.data(),pk.data(),vf.data(),pv.data(),bt.data(),visible_tokens,block_size,chunk_dim,pool_blocks);
+    const int              block_size = 16, chunk_dim = 128, visible_tokens = 17, pool_blocks = 8;
+    const std::vector<int> block_table = {3, 7};
+    const int n = visible_tokens * chunk_dim, pool_n = pool_blocks * block_size * chunk_dim;
+    const std::vector<half> src_k = randomFp16(pool_n, 23), src_v = randomFp16(pool_n, 29);
+    DeviceBuffer<half>      pk(pool_n), pv(pool_n), kr(n), vr(n), kf(n), vf(n);
+    DeviceBuffer<int>       bt(block_table.size());
+    pk.copyFromHost(src_k.data(), pool_n);
+    pv.copyFromHost(src_v.data(), pool_n);
+    bt.copyFromHost(block_table.data(), block_table.size());
+    kernels::paged_gather_blocks(kr.data(), pk.data(), bt.data(), visible_tokens, block_size,
+                                 chunk_dim, pool_blocks);
+    kernels::paged_gather_blocks(vr.data(), pv.data(), bt.data(), visible_tokens, block_size,
+                                 chunk_dim, pool_blocks);
+    kernels::paged_gather_blocks_kv(kf.data(), pk.data(), vf.data(), pv.data(), bt.data(),
+                                    visible_tokens, block_size, chunk_dim, pool_blocks);
     cudaDeviceSynchronize();
-    std::vector<half> ark(n),akf(n),arv(n),avf(n);
-    kr.copyToHost(ark.data(),n);kf.copyToHost(akf.data(),n);vr.copyToHost(arv.data(),n);vf.copyToHost(avf.data(),n);cudaDeviceSynchronize();
-    for(int i=0;i<n;i++){EXPECT_EQ(__half2float(ark[i]),__half2float(akf[i]));EXPECT_EQ(__half2float(arv[i]),__half2float(avf[i]));}
+    std::vector<half> ark(n), akf(n), arv(n), avf(n);
+    kr.copyToHost(ark.data(), n);
+    kf.copyToHost(akf.data(), n);
+    vr.copyToHost(arv.data(), n);
+    vf.copyToHost(avf.data(), n);
+    cudaDeviceSynchronize();
+    for (int i = 0; i < n; i++) {
+        EXPECT_EQ(__half2float(ark[i]), __half2float(akf[i]));
+        EXPECT_EQ(__half2float(arv[i]), __half2float(avf[i]));
+    }
 }
 
 TEST(PagedKvTest, PagedGatherPartialVisibility) {
@@ -1935,7 +1953,7 @@ TEST(ElementwiseTest, AddBiasQKVMatchesSeparateKernels) {
 
     const int rows = 3, q_cols = 896, kv_cols = 128;
     const int qn = rows * q_cols, kvn = rows * kv_cols;
-    auto make = [](int n, float scale, float phase) {
+    auto      make = [](int n, float scale, float phase) {
         std::vector<half> out(static_cast<size_t>(n));
         for (int i = 0; i < n; ++i) {
             out[static_cast<size_t>(i)] = __float2half(scale * std::sin(i * 0.01f + phase));
@@ -1943,14 +1961,19 @@ TEST(ElementwiseTest, AddBiasQKVMatchesSeparateKernels) {
         return out;
     };
     auto q0 = make(qn, 0.2f, 0.0f), k0 = make(kvn, 0.2f, 0.3f), v0 = make(kvn, 0.2f, 0.6f);
-    auto qb = make(q_cols, 0.1f, 0.1f), kb = make(kv_cols, 0.1f, 0.4f), vb = make(kv_cols, 0.1f, 0.7f);
+    auto qb = make(q_cols, 0.1f, 0.1f), kb = make(kv_cols, 0.1f, 0.4f),
+         vb = make(kv_cols, 0.1f, 0.7f);
 
     DeviceBuffer<half> q_ref(qn), k_ref(kvn), v_ref(kvn), q_fused(qn), k_fused(kvn), v_fused(kvn);
     DeviceBuffer<half> d_qb(q_cols), d_kb(kv_cols), d_vb(kv_cols);
-    q_ref.copyFromHost(q0.data(), qn); q_fused.copyFromHost(q0.data(), qn);
-    k_ref.copyFromHost(k0.data(), kvn); k_fused.copyFromHost(k0.data(), kvn);
-    v_ref.copyFromHost(v0.data(), kvn); v_fused.copyFromHost(v0.data(), kvn);
-    d_qb.copyFromHost(qb.data(), q_cols); d_kb.copyFromHost(kb.data(), kv_cols);
+    q_ref.copyFromHost(q0.data(), qn);
+    q_fused.copyFromHost(q0.data(), qn);
+    k_ref.copyFromHost(k0.data(), kvn);
+    k_fused.copyFromHost(k0.data(), kvn);
+    v_ref.copyFromHost(v0.data(), kvn);
+    v_fused.copyFromHost(v0.data(), kvn);
+    d_qb.copyFromHost(qb.data(), q_cols);
+    d_kb.copyFromHost(kb.data(), kv_cols);
     d_vb.copyFromHost(vb.data(), kv_cols);
 
     add_bias_inplace(q_ref.data(), d_qb.data(), rows, q_cols);
@@ -1961,12 +1984,16 @@ TEST(ElementwiseTest, AddBiasQKVMatchesSeparateKernels) {
     cudaDeviceSynchronize();
 
     std::vector<half> qr(qn), qf(qn), kr(kvn), kf(kvn), vr(kvn), vf(kvn);
-    q_ref.copyToHost(qr.data(), qn); q_fused.copyToHost(qf.data(), qn);
-    k_ref.copyToHost(kr.data(), kvn); k_fused.copyToHost(kf.data(), kvn);
-    v_ref.copyToHost(vr.data(), kvn); v_fused.copyToHost(vf.data(), kvn);
+    q_ref.copyToHost(qr.data(), qn);
+    q_fused.copyToHost(qf.data(), qn);
+    k_ref.copyToHost(kr.data(), kvn);
+    k_fused.copyToHost(kf.data(), kvn);
+    v_ref.copyToHost(vr.data(), kvn);
+    v_fused.copyToHost(vf.data(), kvn);
     cudaDeviceSynchronize();
 
-    for (int i = 0; i < qn; ++i) EXPECT_EQ(__half2float(qr[i]), __half2float(qf[i])) << "q " << i;
+    for (int i = 0; i < qn; ++i)
+        EXPECT_EQ(__half2float(qr[i]), __half2float(qf[i])) << "q " << i;
     for (int i = 0; i < kvn; ++i) {
         EXPECT_EQ(__half2float(kr[i]), __half2float(kf[i])) << "k " << i;
         EXPECT_EQ(__half2float(vr[i]), __half2float(vf[i])) << "v " << i;

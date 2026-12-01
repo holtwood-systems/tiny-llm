@@ -408,8 +408,7 @@ TEST_F(PagedDispatchTest, DefaultModeIsDirectSoGatherIsSkipped) {
     buildFixture(f);
     poisonScratch(f);
     runDecode(f, f.hidden_a, 0);
-    EXPECT_TRUE(scratchAllSentinel(f))
-        << "默认应当是 direct/auto，因此 gather 不得写 scratch";
+    EXPECT_TRUE(scratchAllSentinel(f)) << "默认应当是 direct/auto，因此 gather 不得写 scratch";
     freeModel(f);
 }
 

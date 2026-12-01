@@ -25,8 +25,8 @@ __global__ void transpose_kernel(const T *__restrict__ src, T *__restrict__ dst,
 // 效果：dst 列内连续 4 字节（位置 128g+4lane .. +3）依次对应逻辑
 // k = lane+32*(4g+j)（j=0..3）——供 small-M 向量化解码 kernel 用 uint32 加载
 // 取得与原 stride-32 lane 分配完全一致的 k 序列（bitwise 语义保持）。
-__global__ void transpose_permuted_kernel(const int8_t *__restrict__ src,
-                                          int8_t *__restrict__ dst, int rows, int cols) {
+__global__ void transpose_permuted_kernel(const int8_t *__restrict__ src, int8_t *__restrict__ dst,
+                                          int rows, int cols) {
     const size_t idx = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
     const size_t total = static_cast<size_t>(rows) * cols;
     if (idx >= total) return;
@@ -62,7 +62,6 @@ void transpose_int8_permuted(const int8_t *src, int8_t *dst, int rows, int cols,
     const int    grid = static_cast<int>((total + block - 1) / block);
     transpose_permuted_kernel<<<grid, block, 0, stream>>>(src, dst, rows, cols);
 }
-
 
 void transpose_scales(const half *src, half *dst, int scale_rows, int cols, cudaStream_t stream) {
     if (!src || !dst || scale_rows <= 0 || cols <= 0) return;

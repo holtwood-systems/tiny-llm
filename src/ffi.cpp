@@ -231,11 +231,11 @@ tiny_llm::Result<void> runFfiPagedDecode(TinyLlmHandleImpl                *h,
 // 逐层 forwardPagedBatch、末层 hidden 映回原槽。kernel/device 级失败为
 // 调用级失败：返回 err 时本批所有行记失败（与 ABI v3 单调用语义一致）。
 struct FfiBatchDecodeRow {
-    int        s;      // 原始输入槽位
+    int        s; // 原始输入槽位
     int        seq_id;
-    int        pos;    // decode 绝对位置
-    int        nb;     // 本行块表长度
-    const int *bt;     // host 块表切片
+    int        pos; // decode 绝对位置
+    int        nb;  // 本行块表长度
+    const int *bt;  // host 块表切片
     int        token;
 };
 
@@ -244,8 +244,8 @@ constexpr int kFfiBatchDecodeMax = 8;
 // 批量 decode 的可捕获 device 路径：B 行 embed → 逐层 forwardPagedBatch →
 // 末层 hidden 经 d_batch_slots 索引映回原槽。块表/metadata H2D 上传与
 // sequences[].position 记账在 capture 之外由调用方驱动（与 scalar 同构）。
-tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(
-    TinyLlmHandleImpl *h, const std::vector<FfiBatchDecodeRow> &rows) {
+tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(TinyLlmHandleImpl                    *h,
+                                                    const std::vector<FfiBatchDecodeRow> &rows) {
     const int    B = static_cast<int>(rows.size());
     const int    hidden = h->config.hidden_dim;
     const size_t bt_stride = static_cast<size_t>(h->max_num_blocks);
@@ -290,7 +290,7 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(
     return tiny_llm::Result<void>::ok();
 }
 
-tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                     *h,
+tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                    *h,
                                               const std::vector<FfiBatchDecodeRow> &rows);
 
 void destroyScalarFfiGraph(TinyLlmHandleImpl *h) {
@@ -393,9 +393,9 @@ tiny_llm::Result<void> runFfiPagedDecodeGraphed(TinyLlmHandleImpl               
 // DEV-14 批量 decode 分桶 graph：B∈{2,4,8} 每 B 一张，结构与 scalar 镜像。
 // 本步已由直接执行完成后再捕获；该 B 捕获失败标 failed[B] 保持 eager，
 // 不影响其它 B，也不关闭 scalar graph 机制。
-tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
-    TinyLlmHandleImpl *h, const std::vector<FfiBatchDecodeRow> &rows) {
-    const int B = static_cast<int>(rows.size());
+tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(TinyLlmHandleImpl                    *h,
+                                                     const std::vector<FfiBatchDecodeRow> &rows) {
+    const int              B = static_cast<int>(rows.size());
     const GraphDispatchEnv dispatch_env = currentGraphDispatchEnv();
     if (h->ffi_graphs_enabled && h->ffi_batch_graph_captured[B]) {
         if (sameGraphDispatchEnv(h->ffi_batch_graph_env[B], dispatch_env)) {
@@ -419,8 +419,7 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
         cudaError_t begin_err = cudaStreamBeginCapture(h->stream, cudaStreamCaptureModeThreadLocal);
         if (begin_err == cudaSuccess) {
             auto        capture_result = runFfiPagedDecodeBatchDevice(h, rows);
-            cudaError_t end_err =
-                cudaStreamEndCapture(h->stream, &h->ffi_batch_graph[B]);
+            cudaError_t end_err = cudaStreamEndCapture(h->stream, &h->ffi_batch_graph[B]);
             capture_ok = capture_result.isOk() && end_err == cudaSuccess;
             if (!capture_ok && h->ffi_batch_graph[B] != nullptr) {
                 cudaGraphDestroy(h->ffi_batch_graph[B]);
@@ -443,8 +442,8 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
         h->ffi_batch_graph_failed[B] = true;
         return tiny_llm::Result<void>::ok();
     }
-    cudaError_t inst_err = cudaGraphInstantiate(&h->ffi_batch_graph_exec[B],
-                                                h->ffi_batch_graph[B], nullptr, nullptr, 0);
+    cudaError_t inst_err = cudaGraphInstantiate(&h->ffi_batch_graph_exec[B], h->ffi_batch_graph[B],
+                                                nullptr, nullptr, 0);
     if (inst_err != cudaSuccess) {
         if (std::getenv("TLLM_FFI_DEBUG")) {
             fprintf(stderr, "  [ffi] batch decode graph B=%d instantiate failed: %s\n", B,
@@ -465,8 +464,8 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(
 
 // 批量 decode 入口：metadata 上传（capture 之外）→ graphed/eager 分发 →
 // 逐行 position 记账（host 侧，重放步同样执行）。
-tiny_llm::Result<void> runFfiPagedDecodeBatch(
-    TinyLlmHandleImpl *h, const std::vector<FfiBatchDecodeRow> &rows) {
+tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                    *h,
+                                              const std::vector<FfiBatchDecodeRow> &rows) {
     const int    B = static_cast<int>(rows.size());
     const size_t bt_stride = static_cast<size_t>(h->max_num_blocks);
     if (h->d_batch_token_in.size() < kFfiBatchDecodeMax) {
@@ -477,8 +476,8 @@ tiny_llm::Result<void> runFfiPagedDecodeBatch(
         h->d_batch_slots = tiny_llm::DeviceBuffer<int>(kFfiBatchDecodeMax);
         h->d_batch_block_tables =
             tiny_llm::DeviceBuffer<int>(static_cast<size_t>(kFfiBatchDecodeMax) * bt_stride);
-        h->d_batch_work = tiny_llm::DeviceBuffer<half>(
-            static_cast<size_t>(kFfiBatchDecodeMax) * static_cast<size_t>(hidden));
+        h->d_batch_work = tiny_llm::DeviceBuffer<half>(static_cast<size_t>(kFfiBatchDecodeMax) *
+                                                       static_cast<size_t>(hidden));
     }
 
     int toks[kFfiBatchDecodeMax], poss[kFfiBatchDecodeMax], lens[kFfiBatchDecodeMax],
@@ -893,7 +892,8 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
             const size_t bsz = rows.size();
             if (bsz == 2 || bsz == 4 || bsz == 8) {
                 batch_ok = runFfiPagedDecodeBatch(h, rows).isOk();
-                for (const auto &r : rows) batch_handled[static_cast<size_t>(r.s)] = 1;
+                for (const auto &r : rows)
+                    batch_handled[static_cast<size_t>(r.s)] = 1;
                 if (std::getenv("TLLM_FFI_DEBUG")) {
                     fprintf(stderr, "  [ffi] TLLM_BATCH_DECODE: batched %zu decode rows, ok=%d\n",
                             bsz, (int)batch_ok);

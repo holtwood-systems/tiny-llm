@@ -23,7 +23,6 @@ __global__ void silu_mul_inplace_kernel(half *gate, const half *up, int num_elem
     }
 }
 
-
 __global__ void add_bias_qkv_inplace_kernel(half *__restrict__ q, const half *__restrict__ q_bias,
                                             half *__restrict__ k, const half *__restrict__ k_bias,
                                             half *__restrict__ v, const half *__restrict__ v_bias,
@@ -74,7 +73,7 @@ __global__ void add_bias_kernel(half *data, const half *bias, int cols, int tota
     data[idx] = __float2half(__half2float(data[idx]) + b);
 }
 __global__ void copy_rows_indexed_kernel(half *dst, const half *src, const int *dst_rows,
-                                        int num_rows, int row_elems) {
+                                         int num_rows, int row_elems) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     int total = num_rows * row_elems;
     if (idx >= total) {
@@ -87,8 +86,8 @@ __global__ void copy_rows_indexed_kernel(half *dst, const half *src, const int *
 }
 } // namespace
 
-void copy_rows_indexed(half *dst, const half *src, const int *dst_rows, int num_rows,
-                       int row_elems, cudaStream_t stream) {
+void copy_rows_indexed(half *dst, const half *src, const int *dst_rows, int num_rows, int row_elems,
+                       cudaStream_t stream) {
     if (num_rows <= 0 || row_elems <= 0 || !dst || !src || !dst_rows) {
         return;
     }
@@ -111,7 +110,6 @@ void add_inplace(half *data, const half *add, int num_elements, cudaStream_t str
     int grid_size = (num_elements + block_size - 1) / block_size;
     add_inplace_kernel<<<grid_size, block_size, 0, stream>>>(data, add, num_elements);
 }
-
 
 void add_bias_qkv_inplace(half *q, const half *q_bias, half *k, const half *k_bias, half *v,
                           const half *v_bias, int rows, int q_cols, int kv_cols,

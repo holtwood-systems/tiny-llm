@@ -305,8 +305,7 @@ Result<ModelWeights> ModelLoader::loadGGUF(const std::string &path, ModelConfig 
                 return nullptr;
             };
 
-            auto load_qw = [&](QuantizedWeight                    &target,
-                               std::initializer_list<const char *> names,
+            auto load_qw = [&](QuantizedWeight &target, std::initializer_list<const char *> names,
                                bool permuted = false) -> Result<void> {
                 auto *t = find_l(names);
                 auto  r = load_quantized(t, permuted);

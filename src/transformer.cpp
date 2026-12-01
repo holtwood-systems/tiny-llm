@@ -74,8 +74,8 @@ Result<PagedAttentionMode> resolvePagedAttentionMode() {
 // ── split-KV decode 的开关（TLLM-ATTN-SPLITKV）──────────────────────────────
 //
 // TLLM_ATTN_SPLITKV = <num_splits>：
-//   未设置 / 空 → 使用调用方给定默认；0 / 1 → 走**单遍入口**，与今天逐位相同，且不额外多一次 combine launch；
-//   2 .. kAttnMaxSplits  → 走 split-KV 入口（partial 写 ws_->attn_partial）。
+//   未设置 / 空 → 使用调用方给定默认；0 / 1 → 走**单遍入口**，与今天逐位相同，且不额外多一次
+//   combine launch； 2 .. kAttnMaxSplits  → 走 split-KV 入口（partial 写 ws_->attn_partial）。
 // 其它取值（非数字、超过上界）显式报错，不静默回退（G5）。
 //
 // 只接受纯十进制数字：strtol 的宽松解析（"8abc"、" 8"、"+8"）会把拼写错误当成合法值吞掉。
@@ -109,9 +109,9 @@ bool tryFusedQKVProjection(const TransformerWeights &weights, const half *x, hal
         return false;
     }
     return kernels::w8a16_matmul3_same_input_transposed(
-        x, weights.wq.data_t, weights.wq.scales_t, q, q_dim, weights.wk.data_t,
-        weights.wk.scales_t, k, kv_dim, weights.wv.data_t, weights.wv.scales_t, v, kv_dim,
-        rows, hidden_dim, weights.wq.group_size, stream);
+        x, weights.wq.data_t, weights.wq.scales_t, q, q_dim, weights.wk.data_t, weights.wk.scales_t,
+        k, kv_dim, weights.wv.data_t, weights.wv.scales_t, v, kv_dim, rows, hidden_dim,
+        weights.wq.group_size, stream);
 }
 
 bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, half *gate,
@@ -120,12 +120,11 @@ bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, 
     if (weights.w1.group_size != weights.w3.group_size) return false;
     return kernels::w8a16_matmul2_same_input_transposed(
         x, weights.w1.data_t, weights.w1.scales_t, gate, intermediate_dim, weights.w3.data_t,
-        weights.w3.scales_t, up, intermediate_dim, rows, hidden_dim, weights.w1.group_size,
-        stream);
+        weights.w3.scales_t, up, intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
 }
 
-void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows,
-                  int q_dim, int kv_dim, cudaStream_t stream) {
+void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
+                  int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
         kernels::add_bias_qkv_inplace(q, weights.wq_bias, k, weights.wk_bias, v, weights.wv_bias,
                                       rows, q_dim, kv_dim, stream);
@@ -382,11 +381,10 @@ Result<void> TransformerLayer::forwardPaged(half *hidden_states, const PagedKVCa
     return Result<void>::ok();
 }
 
-Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
-                                               const PagedKVCacheView *views, int batch,
-                                               const int *d_rope_positions,
-                                               const float *rope_cos, const float *rope_sin,
-                                               cudaStream_t stream) {
+Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const PagedKVCacheView *views,
+                                                 int batch, const int *d_rope_positions,
+                                                 const float *rope_cos, const float *rope_sin,
+                                                 cudaStream_t stream) {
     auto ptr_result = Validator::validateNotNull(hidden_states, "hidden_states");
     if (ptr_result.isErr()) {
         TLLM_ERROR("forwardPagedBatch: {}", ptr_result.error());
@@ -422,22 +420,22 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
             return Result<void>::err("forwardPagedBatch: block table too short at row " +
                                      std::to_string(r));
         }
-        if (r > 0 && (kv.k_pool != views[0].k_pool || kv.v_pool != views[0].v_pool ||
-                      kv.k_scratch != views[0].k_scratch || kv.v_scratch != views[0].v_scratch ||
-                      kv.block_size != views[0].block_size ||
-                      kv.max_num_blocks != views[0].max_num_blocks ||
-                      kv.max_visible_tokens != views[0].max_visible_tokens)) {
+        if (r > 0 &&
+            (kv.k_pool != views[0].k_pool || kv.v_pool != views[0].v_pool ||
+             kv.k_scratch != views[0].k_scratch || kv.v_scratch != views[0].v_scratch ||
+             kv.block_size != views[0].block_size || kv.max_num_blocks != views[0].max_num_blocks ||
+             kv.max_visible_tokens != views[0].max_visible_tokens)) {
             return Result<void>::err("forwardPagedBatch: inconsistent shared fields at row " +
                                      std::to_string(r));
         }
     }
     const PagedKVCacheView &kv0 = views[0];
 
-    bool contiguous_block_tables = true;
-    bool contiguous_decode_len = true;
-    bool same_visible_blocks = true;
-    const auto base_bt = reinterpret_cast<std::uintptr_t>(kv0.block_table);
-    const auto base_len = reinterpret_cast<std::uintptr_t>(kv0.decode_len);
+    bool         contiguous_block_tables = true;
+    bool         contiguous_decode_len = true;
+    bool         same_visible_blocks = true;
+    const auto   base_bt = reinterpret_cast<std::uintptr_t>(kv0.block_table);
+    const auto   base_len = reinterpret_cast<std::uintptr_t>(kv0.decode_len);
     const size_t bt_stride_bytes = static_cast<size_t>(kv0.max_num_blocks) * sizeof(int);
     for (int r = 1; r < batch; ++r) {
         if (reinterpret_cast<std::uintptr_t>(views[r].block_table) !=
@@ -464,9 +462,9 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     if (split_result.isErr()) {
         return Result<void>::err(split_result.error());
     }
-    const bool use_split = split_result.value() > 1;
-    const int  num_splits = split_result.value();
-    const float scale = 1.0f / std::sqrt(static_cast<float>(config_.head_dim));
+    const bool   use_split = split_result.value() > 1;
+    const int    num_splits = split_result.value();
+    const float  scale = 1.0f / std::sqrt(static_cast<float>(config_.head_dim));
     const size_t layer_stride = static_cast<size_t>(kv0.max_num_blocks) *
                                 static_cast<size_t>(kv0.block_size) * static_cast<size_t>(kv_dim);
     half *k_pool_layer = kv0.k_pool + layer_idx_ * layer_stride;
@@ -479,20 +477,20 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
                                kv_dim, hidden_dim, stream)) {
         kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                              weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
-                              weights_.wq.group_size, stream);
+                                       weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
+                                       weights_.wq.group_size, stream);
         kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                              weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
-                              weights_.wk.group_size, stream);
+                                       weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
+                                       weights_.wk.group_size, stream);
         kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                              weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
-                              weights_.wv.group_size, stream);
+                                       weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
+                                       weights_.wv.group_size, stream);
     }
     addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
     // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
-    kernels::apply_rope_inplace_per_token_positions(
-        ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, batch, d_rope_positions, config_.num_heads,
-        config_.num_kv_heads, config_.head_dim, stream);
+    kernels::apply_rope_inplace_per_token_positions(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin,
+                                                    batch, d_rope_positions, config_.num_heads,
+                                                    config_.num_kv_heads, config_.head_dim, stream);
 
     if (contiguous_block_tables) {
         kernels::paged_scatter_blocks_kv_batch_dev(
@@ -534,11 +532,10 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
                         num_splits, stream);
                 }
             } else {
-                kernels::attention_decode_paged(q_row, k_pool_layer, v_pool_layer, kv.block_table,
-                                                attn_row, scale, config_.num_heads,
-                                                config_.num_kv_heads, config_.head_dim,
-                                                kv.decode_len, kv.block_size, kv.max_num_blocks,
-                                                kv.visible_blocks, stream);
+                kernels::attention_decode_paged(
+                    q_row, k_pool_layer, v_pool_layer, kv.block_table, attn_row, scale,
+                    config_.num_heads, config_.num_kv_heads, config_.head_dim, kv.decode_len,
+                    kv.block_size, kv.max_num_blocks, kv.visible_blocks, stream);
             }
         } else {
             kernels::paged_gather_blocks_kv_dev(kv.k_scratch, k_pool_layer, kv.v_scratch,
@@ -557,9 +554,9 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states,
             }
         }
     }
-    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
-                          weights_.wo.scales_t, ws_->attn_output, batch, hidden_dim, q_dim,
-                          weights_.wo.group_size, stream);
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales,
+                                   weights_.wo.data_t, weights_.wo.scales_t, ws_->attn_output,
+                                   batch, hidden_dim, q_dim, weights_.wo.group_size, stream);
     kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
                                  ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps, stream);
 
@@ -611,23 +608,25 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     // Q projection: [num_tokens, hidden_dim] @ [hidden_dim, num_heads * head_dim]
     // 任务 C1：传转置布局（data_t/scales_t），M==1 decode 时走 coalesced 快路径。
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
-                               num_heads * head_dim, num_kv_heads * head_dim, hidden_dim,
-                               stream)) {
+                               num_heads * head_dim, num_kv_heads * head_dim, hidden_dim, stream)) {
         kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                              weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
-                              hidden_dim, weights_.wq.group_size, stream);
+                                       weights_.wq.scales_t, ws_->q_buf, num_tokens,
+                                       num_heads * head_dim, hidden_dim, weights_.wq.group_size,
+                                       stream);
 
         // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
         // head_dim]
         kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                              weights_.wk.scales_t, ws_->k_buf, num_tokens, num_kv_heads * head_dim,
-                              hidden_dim, weights_.wk.group_size, stream);
+                                       weights_.wk.scales_t, ws_->k_buf, num_tokens,
+                                       num_kv_heads * head_dim, hidden_dim, weights_.wk.group_size,
+                                       stream);
 
         // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
         // head_dim]
         kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                              weights_.wv.scales_t, ws_->v_buf, num_tokens, num_kv_heads * head_dim,
-                              hidden_dim, weights_.wv.group_size, stream);
+                                       weights_.wv.scales_t, ws_->v_buf, num_tokens,
+                                       num_kv_heads * head_dim, hidden_dim, weights_.wv.group_size,
+                                       stream);
     }
 
     // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
@@ -673,9 +672,10 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     }
 
     // Output projection: 注意力输出在 attn_buf（独立缓冲，避免就地 matmul 覆盖输入）
-    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
-                          weights_.wo.scales_t, output, num_tokens, hidden_dim,
-                          num_heads * head_dim, weights_.wo.group_size, stream);
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales,
+                                   weights_.wo.data_t, weights_.wo.scales_t, output, num_tokens,
+                                   hidden_dim, num_heads * head_dim, weights_.wo.group_size,
+                                   stream);
 
     return Result<void>::ok();
 }
@@ -695,14 +695,15 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
     if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
                                num_heads * head_dim, kv_dim, hidden_dim, stream)) {
         kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                              weights_.wq.scales_t, ws_->q_buf, num_tokens, num_heads * head_dim,
-                              hidden_dim, weights_.wq.group_size, stream);
+                                       weights_.wq.scales_t, ws_->q_buf, num_tokens,
+                                       num_heads * head_dim, hidden_dim, weights_.wq.group_size,
+                                       stream);
         kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                              weights_.wk.scales_t, ws_->k_buf, num_tokens, kv_dim, hidden_dim,
-                              weights_.wk.group_size, stream);
+                                       weights_.wk.scales_t, ws_->k_buf, num_tokens, kv_dim,
+                                       hidden_dim, weights_.wk.group_size, stream);
         kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                              weights_.wv.scales_t, ws_->v_buf, num_tokens, kv_dim, hidden_dim,
-                              weights_.wv.group_size, stream);
+                                       weights_.wv.scales_t, ws_->v_buf, num_tokens, kv_dim,
+                                       hidden_dim, weights_.wv.group_size, stream);
     }
 
     // Qwen2 系 attention bias（RoPE 之前加）
@@ -806,9 +807,10 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
     }
 
     // Output projection
-    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
-                          weights_.wo.scales_t, output, num_tokens, hidden_dim,
-                          num_heads * head_dim, weights_.wo.group_size, stream);
+    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales,
+                                   weights_.wo.data_t, weights_.wo.scales_t, output, num_tokens,
+                                   hidden_dim, num_heads * head_dim, weights_.wo.group_size,
+                                   stream);
 
     return Result<void>::ok();
 }
@@ -828,13 +830,14 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
     if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
                                   intermediate_dim, hidden_dim, stream)) {
         kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
-                              weights_.w1.scales_t, ws_->ffn_gate, num_tokens, intermediate_dim,
-                              hidden_dim, weights_.w1.group_size, stream);
+                                       weights_.w1.scales_t, ws_->ffn_gate, num_tokens,
+                                       intermediate_dim, hidden_dim, weights_.w1.group_size,
+                                       stream);
 
         // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-        kernels::w8a16_matmul_permuted(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
-                              weights_.w3.scales_t, ws_->ffn_up, num_tokens, intermediate_dim,
-                              hidden_dim, weights_.w3.group_size, stream);
+        kernels::w8a16_matmul_permuted(
+            x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t, weights_.w3.scales_t,
+            ws_->ffn_up, num_tokens, intermediate_dim, hidden_dim, weights_.w3.group_size, stream);
     }
 
     // SiLU activation and element-wise multiply
@@ -842,9 +845,9 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
 
     // Down projection: [num_tokens, intermediate_dim] @ [intermediate_dim,
     // hidden_dim]
-    kernels::w8a16_matmul_permuted(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
-                          weights_.w2.scales_t, output, num_tokens, hidden_dim, intermediate_dim,
-                          weights_.w2.group_size, stream);
+    kernels::w8a16_matmul_permuted(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales,
+                                   weights_.w2.data_t, weights_.w2.scales_t, output, num_tokens,
+                                   hidden_dim, intermediate_dim, weights_.w2.group_size, stream);
 }
 
 void TransformerLayer::rmsNorm(const half *x, const half *weight, half *output, int num_tokens,

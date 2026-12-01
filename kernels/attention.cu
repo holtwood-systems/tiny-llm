@@ -150,8 +150,7 @@ __device__ __forceinline__ float qk_half2_high(uint32_t x) {
 }
 
 template <int kHeadDim>
-__device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_pos,
-                                             int head_dim) {
+__device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_pos, int head_dim) {
     const int limit = kHeadDim != 0 ? kHeadDim : head_dim;
     float     score = 0.0f;
 #pragma unroll
@@ -657,34 +656,34 @@ __global__ void attention_decode_paged_splitkv_kernel(
                                                   pb + 2);
 }
 
-
 __global__ void attention_decode_paged_splitkv_batch_kernel(
     const half *__restrict__ query, const half *__restrict__ k_pool_layer,
     const half *__restrict__ v_pool_layer, const int *__restrict__ block_tables,
     half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
     const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
     int table_len, int table_stride, float *__restrict__ partial, int num_splits) {
-    const int row = blockIdx.z;
-    const int visible_tokens = device_visible_tokens[row];
-    const int q_head = blockIdx.x;
-    const int split = blockIdx.y;
-    const int tid = threadIdx.x;
-    const int nthreads = blockDim.x;
-    const int group_size = num_q_heads / num_kv_heads;
-    const int kv_head = q_head / group_size;
-    const int kv_dim = num_kv_heads * head_dim;
-    const int q_stride = num_q_heads * head_dim;
-    const half *k_base = k_pool_layer + kv_head * head_dim;
-    const half *v_base = v_pool_layer + kv_head * head_dim;
-    half *o = output + static_cast<size_t>(row) * q_stride + q_head * head_dim;
+    const int               row = blockIdx.z;
+    const int               visible_tokens = device_visible_tokens[row];
+    const int               q_head = blockIdx.x;
+    const int               split = blockIdx.y;
+    const int               tid = threadIdx.x;
+    const int               nthreads = blockDim.x;
+    const int               group_size = num_q_heads / num_kv_heads;
+    const int               kv_head = q_head / group_size;
+    const int               kv_dim = num_kv_heads * head_dim;
+    const int               q_stride = num_q_heads * head_dim;
+    const half             *k_base = k_pool_layer + kv_head * head_dim;
+    const half             *v_base = v_pool_layer + kv_head * head_dim;
+    half                   *o = output + static_cast<size_t>(row) * q_stride + q_head * head_dim;
     extern __shared__ float smem[];
-    AttentionSmemLayout layout{head_dim};
-    float *scores = smem + layout.scores_offset();
-    float *red = smem + layout.red_offset();
-    float *out_acc = smem + layout.out_acc_offset();
-    half *q_smem = reinterpret_cast<half *>(reinterpret_cast<char *>(smem) + layout.q_offset_bytes());
+    AttentionSmemLayout     layout{head_dim};
+    float                  *scores = smem + layout.scores_offset();
+    float                  *red = smem + layout.red_offset();
+    float                  *out_acc = smem + layout.out_acc_offset();
+    half                   *q_smem =
+        reinterpret_cast<half *>(reinterpret_cast<char *>(smem) + layout.q_offset_bytes());
     char *tail = reinterpret_cast<char *>(smem) + layout.total_bytes();
-    int *row_elem = reinterpret_cast<int *>(tail);
+    int  *row_elem = reinterpret_cast<int *>(tail);
     half *zero_row = reinterpret_cast<half *>(tail + ATTEND_TILE * sizeof(int));
     for (int d = tid; d < head_dim; d += nthreads) {
         q_smem[d] = query[static_cast<size_t>(row) * q_stride + q_head * head_dim + d];
@@ -693,32 +692,41 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     }
     __syncthreads();
     PagedRows rows;
-    rows.k_base = k_base; rows.v_base = v_base; rows.zero_row = zero_row;
+    rows.k_base = k_base;
+    rows.v_base = v_base;
+    rows.zero_row = zero_row;
     rows.block_table = block_tables + static_cast<size_t>(row) * table_stride;
-    rows.block_size = block_size; rows.max_num_blocks = max_num_blocks; rows.table_len = table_len;
-    rows.kv_dim = kv_dim; rows.row_elem = row_elem; rows.tile_start = 0;
-    const int chunk = (visible_tokens + num_splits - 1) / num_splits;
-    const int begin = split * chunk;
-    const int end = (begin + chunk < visible_tokens) ? (begin + chunk) : visible_tokens;
-    const int stride = 2 + head_dim;
+    rows.block_size = block_size;
+    rows.max_num_blocks = max_num_blocks;
+    rows.table_len = table_len;
+    rows.kv_dim = kv_dim;
+    rows.row_elem = row_elem;
+    rows.tile_start = 0;
+    const int    chunk = (visible_tokens + num_splits - 1) / num_splits;
+    const int    begin = split * chunk;
+    const int    end = (begin + chunk < visible_tokens) ? (begin + chunk) : visible_tokens;
+    const int    stride = 2 + head_dim;
     const size_t row_base = static_cast<size_t>(row) * num_q_heads * num_splits * stride;
     float *pb = partial + row_base + (static_cast<size_t>(q_head) * num_splits + split) * stride;
     decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
-                                                  head_dim, scale, tid, nthreads, pb, pb + 1, pb + 2);
+                                                  head_dim, scale, tid, nthreads, pb, pb + 1,
+                                                  pb + 2);
 }
 
 __global__ void attention_splitkv_combine_batch_kernel(const float *__restrict__ partial,
                                                        half *__restrict__ output, int head_dim,
                                                        int num_splits) {
-    const int row = blockIdx.y;
-    const int q_head = blockIdx.x;
-    const int tid = threadIdx.x;
-    const int nthreads = blockDim.x;
-    const int stride = 2 + head_dim;
+    const int    row = blockIdx.y;
+    const int    q_head = blockIdx.x;
+    const int    tid = threadIdx.x;
+    const int    nthreads = blockDim.x;
+    const int    stride = 2 + head_dim;
     const float *base = partial + (static_cast<size_t>(row) * gridDim.x * num_splits +
-                                   static_cast<size_t>(q_head) * num_splits) * stride;
+                                   static_cast<size_t>(q_head) * num_splits) *
+                                      stride;
     float M = -FLT_MAX;
-    for (int s = 0; s < num_splits; ++s) M = fmaxf(M, base[static_cast<size_t>(s) * stride]);
+    for (int s = 0; s < num_splits; ++s)
+        M = fmaxf(M, base[static_cast<size_t>(s) * stride]);
     float L = 0.0f;
     for (int s = 0; s < num_splits; ++s) {
         const float m = base[static_cast<size_t>(s) * stride];
@@ -726,7 +734,7 @@ __global__ void attention_splitkv_combine_batch_kernel(const float *__restrict__
         L += base[static_cast<size_t>(s) * stride + 1] * w;
     }
     const float inv_sum = 1.0f / (L + 1e-9f);
-    half *o = output + (static_cast<size_t>(row) * gridDim.x + q_head) * head_dim;
+    half       *o = output + (static_cast<size_t>(row) * gridDim.x + q_head) * head_dim;
     for (int d = tid; d < head_dim; d += nthreads) {
         float acc = 0.0f;
         for (int s = 0; s < num_splits; ++s) {
@@ -746,9 +754,10 @@ void attention_decode_paged_splitkv_batch(
     if (!query || !k_pool_layer || !v_pool_layer || !block_tables || !output ||
         !device_visible_tokens || !partial_workspace || batch <= 0 || num_q_heads <= 0 ||
         num_kv_heads <= 0 || head_dim <= 0 || block_size <= 0 || max_num_blocks <= 0 ||
-        table_stride <= 0 || num_splits < 1 || num_splits > 65535) return;
+        table_stride <= 0 || num_splits < 1 || num_splits > 65535)
+        return;
     AttentionSmemLayout layout{head_dim};
-    const size_t shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
+    const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
                                static_cast<size_t>(head_dim) * sizeof(half);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
               static_cast<unsigned>(batch));

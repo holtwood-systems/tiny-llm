@@ -650,9 +650,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     constexpr int pool_elems = max_blocks * block_size * kv_dim;
     constexpr int partial_row = hq * splits * (2 + hd);
 
-    auto q = randomFp16(batch * q_stride, 101);
-    auto k_pool = randomFp16(pool_elems, 103);
-    auto v_pool = randomFp16(pool_elems, 107);
+    auto             q = randomFp16(batch * q_stride, 101);
+    auto             k_pool = randomFp16(pool_elems, 103);
+    auto             v_pool = randomFp16(pool_elems, 107);
     std::vector<int> tables(batch * table_stride, 0);
     for (int r = 0; r < batch; ++r) {
         for (int b = 0; b < table_stride; ++b) {
@@ -663,9 +663,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     tables[2 * table_stride + 1] = max_blocks + 2;
     const std::vector<int> visible = {0, 7, 23};
 
-    DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems), out_ref(batch * q_stride),
-        out_batch(batch * q_stride);
-    DeviceBuffer<int> dt(tables.size()), dl(visible.size());
+    DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems),
+        out_ref(batch * q_stride), out_batch(batch * q_stride);
+    DeviceBuffer<int>   dt(tables.size()), dl(visible.size());
     DeviceBuffer<float> partial_ref(partial_row), partial_batch(batch * partial_row);
     dq.copyFromHost(q.data(), q.size());
     dk.copyFromHost(k_pool.data(), k_pool.size());
@@ -682,10 +682,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
                                        scale, hq, hkv, hd, dl.data() + r, block_size, max_blocks,
                                        table_len, partial_ref.data(), splits);
     }
-    attention_decode_paged_splitkv_batch(dq.data(), dk.data(), dv.data(), dt.data(), out_batch.data(),
-                                         scale, batch, hq, hkv, hd, dl.data(), block_size,
-                                         max_blocks, table_len, table_stride, partial_batch.data(),
-                                         splits);
+    attention_decode_paged_splitkv_batch(
+        dq.data(), dk.data(), dv.data(), dt.data(), out_batch.data(), scale, batch, hq, hkv, hd,
+        dl.data(), block_size, max_blocks, table_len, table_stride, partial_batch.data(), splits);
 
     std::vector<half> ref(batch * q_stride), bat(batch * q_stride);
     out_ref.copyToHost(ref.data(), ref.size());

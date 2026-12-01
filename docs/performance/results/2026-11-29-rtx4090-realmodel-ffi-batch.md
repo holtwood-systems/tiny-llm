@@ -54,7 +54,7 @@
 
 - [清理后的 CSV](data/2026-11-29-realmodel-ffi-batch/realffi-matrix-final.csv)
 - [含日志的原始 stdout](data/2026-11-29-realmodel-ffi-batch/realffi-matrix-final.raw.txt)
-- [benchmark 源码](data/2026-11-29-realmodel-ffi-batch/bench_ffi_real_batch.cu)
+- [benchmark 源码](https://github.com/holtwood-systems/tiny-llm/blob/master/docs/performance/results/data/2026-11-29-realmodel-ffi-batch/bench_ffi_real_batch.cu)
 
 ## 结果
 

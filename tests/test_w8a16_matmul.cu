@@ -680,8 +680,8 @@ static void expectSmallMW8A16Matches(int M, int N, int K, int group_size) {
             }
             float tol = std::max(1e-1f, std::abs(cpu_sum) * 1e-2f);
             EXPECT_NEAR(__half2float(out[static_cast<size_t>(m) * N + col]), cpu_sum, tol)
-                << "small-M path vs CPU at row " << m << " col " << col << " (M=" << M
-                << ",N=" << N << ",K=" << K << ",gs=" << group_size << ")";
+                << "small-M path vs CPU at row " << m << " col " << col << " (M=" << M << ",N=" << N
+                << ",K=" << K << ",gs=" << group_size << ")";
         }
     }
 }
@@ -713,29 +713,31 @@ TEST_F(W8A16MatMulTest, SmallMNonTemplateMValuesFallBack) {
     expectSmallMW8A16Matches(16, 512, 896, 128);
 }
 
-
 static void expectFusedSharedInputBitwise(int M) {
     constexpr int K = 896;
     constexpr int group_size = 128;
     constexpr int n0 = 896;
     constexpr int n1 = 128;
     constexpr int n2 = 130; // 非 4-warp 对齐尾块
-    const int sr = K / group_size;
+    const int     sr = K / group_size;
 
-    std::vector<half> input(static_cast<size_t>(M) * K);
-    std::mt19937 gen(20261129 + M);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    std::mt19937                          gen(20261129 + M);
     std::uniform_real_distribution<float> id(-0.2f, 0.2f);
-    for (auto &v : input) v = __float2half(id(gen));
-    std::uniform_int_distribution<int> wd(-127, 127);
+    for (auto &v : input)
+        v = __float2half(id(gen));
+    std::uniform_int_distribution<int>    wd(-127, 127);
     std::uniform_real_distribution<float> sd(0.005f, 0.05f);
-    auto make_w = [&](int n) {
+    auto                                  make_w = [&](int n) {
         std::vector<int8_t> w(static_cast<size_t>(n) * K);
-        for (auto &v : w) v = static_cast<int8_t>(wd(gen));
+        for (auto &v : w)
+            v = static_cast<int8_t>(wd(gen));
         return w;
     };
     auto make_s = [&](int n) {
         std::vector<half> x(static_cast<size_t>(n) * sr);
-        for (auto &v : x) v = __float2half(sd(gen));
+        for (auto &v : x)
+            v = __float2half(sd(gen));
         return x;
     };
     auto w0 = make_w(n0), w1 = make_w(n1), w2 = make_w(n2);
@@ -748,12 +750,12 @@ static void expectFusedSharedInputBitwise(int M) {
     auto p1 = permuteTransposedCols(w1, n1, K);
     auto p2 = permuteTransposedCols(w2, n2, K);
 
-    DeviceBuffer<half> d_input(M * K);
+    DeviceBuffer<half>   d_input(M * K);
     DeviceBuffer<int8_t> dw0(n0 * K), dw1(n1 * K), dw2(n2 * K);
     DeviceBuffer<int8_t> dp0(n0 * K), dp1(n1 * K), dp2(n2 * K);
-    DeviceBuffer<half> ds0(n0 * sr), ds1(n1 * sr), ds2(n2 * sr);
-    DeviceBuffer<half> fo0(M * n0), fo1(M * n1), fo2(M * n2);
-    DeviceBuffer<half> ro0(M * n0), ro1(M * n1), ro2(M * n2);
+    DeviceBuffer<half>   ds0(n0 * sr), ds1(n1 * sr), ds2(n2 * sr);
+    DeviceBuffer<half>   fo0(M * n0), fo1(M * n1), fo2(M * n2);
+    DeviceBuffer<half>   ro0(M * n0), ro1(M * n1), ro2(M * n2);
     d_input.copyFromHost(input.data(), M * K);
     dw0.copyFromHost(w0.data(), n0 * K);
     dw1.copyFromHost(w1.data(), n1 * K);
@@ -769,12 +771,12 @@ static void expectFusedSharedInputBitwise(int M) {
         d_input.data(), dp0.data(), ds0.data(), fo0.data(), n0, dp1.data(), ds1.data(), fo1.data(),
         n1, dp2.data(), ds2.data(), fo2.data(), n2, M, K, group_size));
     // 分开调用的转置 small-M 是参照；非转置指针在本路径不被读取，传入同一转置缓冲即可。
-    w8a16_matmul(d_input.data(), dw0.data(), ds0.data(), dw0.data(), ds0.data(), ro0.data(), M,
-                 n0, K, group_size);
-    w8a16_matmul(d_input.data(), dw1.data(), ds1.data(), dw1.data(), ds1.data(), ro1.data(), M,
-                 n1, K, group_size);
-    w8a16_matmul(d_input.data(), dw2.data(), ds2.data(), dw2.data(), ds2.data(), ro2.data(), M,
-                 n2, K, group_size);
+    w8a16_matmul(d_input.data(), dw0.data(), ds0.data(), dw0.data(), ds0.data(), ro0.data(), M, n0,
+                 K, group_size);
+    w8a16_matmul(d_input.data(), dw1.data(), ds1.data(), dw1.data(), ds1.data(), ro1.data(), M, n1,
+                 K, group_size);
+    w8a16_matmul(d_input.data(), dw2.data(), ds2.data(), dw2.data(), ds2.data(), ro2.data(), M, n2,
+                 K, group_size);
     cudaDeviceSynchronize();
 
     auto check = [&](DeviceBuffer<half> &a, DeviceBuffer<half> &b, int n, const char *name) {
@@ -782,7 +784,8 @@ static void expectFusedSharedInputBitwise(int M) {
         a.copyToHost(x.data(), M * n);
         b.copyToHost(y.data(), M * n);
         cudaDeviceSynchronize();
-        for (int i = 0; i < M * n; ++i) EXPECT_EQ(x[i], y[i]) << name << " diverged at " << i;
+        for (int i = 0; i < M * n; ++i)
+            EXPECT_EQ(x[i], y[i]) << name << " diverged at " << i;
     };
     check(fo0, ro0, n0, "fused3 part0");
     check(fo1, ro1, n1, "fused3 part1");
@@ -803,8 +806,8 @@ TEST_F(W8A16MatMulTest, FusedSharedInputSmallMIsBitwiseIdentical) {
 }
 
 TEST_F(W8A16MatMulTest, FusedSharedInputRejectsUnsupportedM) {
-    constexpr int K = 128, N = 64, group_size = 64;
-    DeviceBuffer<half> input(3 * K), scales(N), out(3 * N);
+    constexpr int        K = 128, N = 64, group_size = 64;
+    DeviceBuffer<half>   input(3 * K), scales(N), out(3 * N);
     DeviceBuffer<int8_t> weight(N * K);
     EXPECT_FALSE(w8a16_matmul2_same_input_transposed(input.data(), weight.data(), scales.data(),
                                                      out.data(), N, weight.data(), scales.data(),
@@ -813,8 +816,8 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsUnsupportedM) {
 
 TEST_F(W8A16MatMulTest, SmallMZeroAndExtremeInputs) {
     // 全零输入 → 全零输出；含 0/正负混合由上方随机分布覆盖
-    int M = 4, N = 896, K = 896, group_size = 128;
-    int num_groups = K / group_size;
+    int                 M = 4, N = 896, K = 896, group_size = 128;
+    int                 num_groups = K / group_size;
     std::vector<half>   input(M * K, __float2half(0.0f));
     std::vector<int8_t> weight_t(N * K, 127);
     std::vector<half>   scales_t(N * num_groups, __float2half(0.5f));
@@ -880,12 +883,11 @@ TEST_F(W8A16MatMulTest, TransposedFastPathFallsBackWithoutBuffers) {
     }
 }
 
-
 TEST_F(W8A16MatMulTest, Fp16SmallMRowsAreBitwiseIdenticalToM1Rows) {
-    constexpr int M = 4, K = 896, N = 1024;
-    auto input = randomFP16(M, K);
-    auto weight_t = randomFP16(N, K); // transposed layout [N,K]
-    std::vector<half> weight(static_cast<size_t>(K) * N); // 非转置路径本测试不读
+    constexpr int      M = 4, K = 896, N = 1024;
+    auto               input = randomFP16(M, K);
+    auto               weight_t = randomFP16(N, K);        // transposed layout [N,K]
+    std::vector<half>  weight(static_cast<size_t>(K) * N); // 非转置路径本测试不读
     DeviceBuffer<half> di(M * K), dwt(N * K), dw(K * N), out(M * N), rows(M * N);
     di.copyFromHost(input.data(), M * K);
     dwt.copyFromHost(weight_t.data(), N * K);
@@ -898,7 +900,8 @@ TEST_F(W8A16MatMulTest, Fp16SmallMRowsAreBitwiseIdenticalToM1Rows) {
     out.copyToHost(a.data(), M * N);
     rows.copyToHost(b.data(), M * N);
     cudaDeviceSynchronize();
-    for (int i = 0; i < M * N; ++i) EXPECT_EQ(a[i], b[i]) << "fp16 small-M diverged at " << i;
+    for (int i = 0; i < M * N; ++i)
+        EXPECT_EQ(a[i], b[i]) << "fp16 small-M diverged at " << i;
 }
 
 // fp16_matmul 转置快路径：与旧 m1 路径一致（bitwise，同一归约顺序）。
@@ -1015,7 +1018,8 @@ static void expectPermutedBitwiseMatches(int M, int N, int K, int group_size) {
             ++mismatches;
         }
     }
-    EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K << " total=" << out_ref.size();
+    EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K
+                             << " total=" << out_ref.size();
 }
 
 TEST_F(W8A16MatMulTest, PermutedFastPathBitwiseMatchesScalarDispatch) {
@@ -1034,7 +1038,7 @@ TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {
     // K%128!=0：loader 按同一规则不置换（weight_t 为标准布局），permuted 入口
     // 应走标准 transposed 调度，输出与 w8a16_matmul 相同。
     const int M = 1, N = 128, K = 96, group_size = 32;
-    int num_groups = (K + group_size - 1) / group_size;
+    int       num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(7);
     std::uniform_real_distribution<float> dist_in(-1.0f, 1.0f);
@@ -1093,10 +1097,10 @@ TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {
 TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
     // K%128==0 且 gs%128!=0：布局已置换而向量化路径不支持，fused 必须返回 false
     // （调用方回退逐投影 permuted 入口，后者强制非转置路径保证正确性）。
-    constexpr int K = 256, N = 64, group_size = 64;
+    constexpr int        K = 256, N = 64, group_size = 64;
     DeviceBuffer<half>   input(2 * K), scales(N * (K / group_size)), out(2 * N);
     DeviceBuffer<int8_t> weight(N * K);
-    EXPECT_FALSE(w8a16_matmul2_same_input_transposed(
-        input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
-        out.data(), N, 2, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_same_input_transposed(input.data(), weight.data(), scales.data(),
+                                                     out.data(), N, weight.data(), scales.data(),
+                                                     out.data(), N, 2, K, group_size));
 }

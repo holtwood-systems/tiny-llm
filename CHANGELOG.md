@@ -124,6 +124,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Fixed
 
+- 2026-12-01：修复 CI/Pages 遗留红灯：CI clang-format 门禁不再扫描 `docs/performance/results/data/**` 冻结证据附件；维护面源码按 clang-format 18.1.8 重排并恢复格式合规。docs 中指向 `.cu` 证据源码的相对链接改为 GitHub blob 外链，保留 VitePress dead-link 检查。验证：本地非 docs 维护面 clang-format dry-run 0 违规，`docs/npm run build` 成功。
 - 2026-11-29：修复 scalar FFI decode CUDA Graph 在块表增长后漏读 KV：
   decode 视图的 `visible_blocks` 改为固定池上界 `max_num_blocks`；该值只是
   attention kernel 的块表越界保护，实际可见长度仍由 device `decode_len` 界定。
