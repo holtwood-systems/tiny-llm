@@ -53,9 +53,15 @@ RTX 4090 证据链为正向：
 相对非 split 的 bitwise 字段在若干几何为 false，这是 split-KV 归约顺序的
 既有语义，并非 vec8 引入；`within_tolerance` 全为 true。原始 JSONL：
 `krow_smallshape_{base,vec8}_v*.jsonl`。该边界不影响 work 数据集
-（decode 起始 visible≥128）的 serving 解释。后续实现已做两项保守修正：
-visible<64 时保留标量路径，direct paged 单遍（非 split）也保留标量路径；
-生产默认 direct split-KV 与 visible≥64 场景不受影响。
+（decode 起始 visible≥128）的 serving 解释。后续实现先做保守修正：
+visible<64 时保留标量路径。曾短暂考虑把 direct paged 单遍也固定为标量，
+但 RTX 5070 Ti/sm120 复测显示该禁用会让长窗口 direct 单遍明显退化
+（visible512 约 0.035→0.044ms，visible1024 约 0.068→0.086ms），说明
+RTX 4090 上的 direct 单遍回归具有架构相关性，不能用全局禁用解决；
+最终只保留 visible≥64 门控。移除该禁用后的 final sm120 binary 在
+visible512/1024 direct 单遍回到 0.0351/0.0678ms，与未禁用 vec8 的
+pregate binary 基本持平。生产默认 direct split-KV 与 visible≥64
+场景不受影响。
 
 ## FFI baseline 链接审计补充
 
@@ -70,9 +76,12 @@ prompt448 早期 FFI 曾使用旧 attention object 前置的链接技巧，因�
 
 - kernel/FFI 层收益不等于端到端吞吐；paged-serving graph-batch 配对闭环
   已确认 TPOT 小幅改善，但 c8 throughput 受 TTFT/排队噪声影响未分辨。
-- 向量路径只在运行时满足 `head_dim%8==0`、16B 对齐、visible≥64 且不是
-  direct paged 单遍时启用；不满足时保留原标量读取。Qwen2.5-0.5B 的
-  `head_dim=64` 命中编译期展开路径。半字解包使用显式位提取，不依赖
-  严格别名行为。
+- 向量路径只在运行时满足 `head_dim%8==0`、16B 对齐且 visible≥64 时启用；
+  不满足时保留原标量读取。Qwen2.5-0.5B 的 `head_dim=64` 命中编译期展开
+  路径。半字解包使用显式位提取，不依赖严格别名行为。
+- RTX 5070 Ti/sm120 数据只用于新增架构的正确性与相对方向复核，不覆盖
+  RTX 4090 serving 结论。它显示 direct 单遍禁用会造成架构相关退化，因此
+  最终没有保留该禁用；raw JSONL 为 `krow_gate_sm120_{pregate,gated,final}_bs16.jsonl`。
+  同一 final binary 在 RTX 5070 Ti/sm120 + CUDA 13.3 下 ctest 285/285 通过。
 - 本次只改 K/QK 读取。V 侧、warp-per-token 归约、cp.async staging 与
   GQA-packed 均未叠加；其中 GQA-packed 大重构仍维持既有负结果。

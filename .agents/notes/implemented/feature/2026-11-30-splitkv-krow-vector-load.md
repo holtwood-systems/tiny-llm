@@ -23,9 +23,11 @@ softmax、V 累加和 CUDA Graph launch 形状不变。解包使用显式 16-bit
 和 `__ushort_as_half`，不依赖 `reinterpret_cast<const half2*>(&x)` 的严格
 别名行为。
 
-小形状 sweep 后补充两条保守门控：可见长度 `<64` 时仍走标量路径，避免
-visible 8/32 的 0.4–0.5µs 级回归；direct paged 单遍（非 split）路径也保持
-标量，因为该路径在长窗口 sweep 中 vec8 实测回归。生产默认 direct split-KV、
+小形状 sweep 后补充保守门控：可见长度 `<64` 时仍走标量路径，避免
+visible 8/32 的 0.4–0.5µs 级回归；visible≥64 后按对齐条件启用 vec8。
+曾按 RTX 4090 sweep 把 direct paged 单遍也固定为标量，但 RTX 5070 Ti/sm120
+复测显示该全局禁用会让长窗口 direct 单遍明显退化，说明该现象具有架构
+相关性；最终不保留 direct 单遍禁用。生产默认 direct split-KV、
 contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
 
 ## Evidence
@@ -48,8 +50,10 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   vec8 worktree 的独立 `libtiny_llm.a` 分别链接两个 benchmark binary，不依赖
   旧 object 前置覆盖，因此关闭了 FFI baseline linking 疑问。小形状 sweep
   显示 visible 8/32 的 direct splitkv8 有 0.4–0.5µs 级小幅回归，
-  visible≥64 转为正收益；后续实现已按该边界加入 visible≥64 与 direct
-  单遍禁用门控。paged-serving 配对闭环证据见 paged-serving
+  visible≥64 转为正收益；后续实现按该边界加入 visible≥64 门控。RTX 5070
+  Ti/sm120 复核证明不能把 direct 单遍全局禁用当成通用修复；移除该禁用后
+  visible512/1024 direct 单遍恢复与未禁用 vec8 binary 基本持平，同 binary
+  ctest 285/285 通过。paged-serving 配对闭环证据见 paged-serving
   `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered
@@ -72,9 +76,11 @@ decode 实测 step time 降低约 7.2%，且输出 checksum 相同。实现范�
 
 代价与边界：`decode_online_softmax_range` 增加运行时 alignment/head_dim
 分支；`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
-visible<64 与 direct paged 单遍现在刻意保留标量路径，因此这些形状不再
-享受 vec8 收益，但也避免已测回归；visible 由 device memory 动态读取，
-该门控仍保持 CUDA Graph replay 语义。paged-serving graph-batch 配对闭环显示 TPOT p50 c1–c8 下降
+visible<64 现在刻意保留标量路径，因此这些形状不再享受 vec8 收益，但也
+避免已测回归；visible 由 device memory 动态读取，该门控仍保持 CUDA
+Graph replay 语义。direct paged 单遍不做全局禁用，避免把 RTX 4090 上的
+局部负收益过拟合成跨架构退化；若未来该路径成为生产瓶颈，应先做架构
+感知或布局级证据，再考虑专门 dispatch。paged-serving graph-batch 配对闭环显示 TPOT p50 c1–c8 下降
 1.7%–2.9%、c1–c4 throughput 提升约 1.3%–1.4%，因此现在可以把结论限定为
 小幅 serving 正收益；c8 throughput 受 TTFT/排队噪声影响未分辨。
 若未来改 K/V pool 布局或引入非 16B 对齐视图，必须保留现有运行时

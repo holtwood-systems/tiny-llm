@@ -445,10 +445,9 @@ __global__ void attention_decode_paged_kernel(
     rows.row_elem = row_elem;
     rows.tile_start = 0;
 
-    // direct 单遍在长窗口 vec8 实测回归（小形状 sweep）；该路径保持标量。
     decode_online_softmax_range<PagedRows, true>(q_smem, o, scores, red, out_acc, rows, 0,
                                                  visible_tokens, head_dim, scale, tid, nthreads,
-                                                 nullptr, nullptr, nullptr, false);
+                                                 nullptr, nullptr, nullptr, visible_tokens >= 64);
 }
 
 void attention_decode_paged(const half *query, const half *k_pool_layer, const half *v_pool_layer,
