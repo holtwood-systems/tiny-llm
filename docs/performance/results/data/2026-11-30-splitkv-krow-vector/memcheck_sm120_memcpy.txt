@@ -1,0 +1,53 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvTest.*:SplitKvBatchTest.*:PagedDirectTest.*
+[==========] Running 18 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 12 tests from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (308 ms)
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged (22 ms)
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (49 ms)
+[ RUN      ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+[       OK ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise (30 ms)
+[ RUN      ] SplitKvTest.EmptyVisibleWindowIsAllZero
+[       OK ] SplitKvTest.EmptyVisibleWindowIsAllZero (1 ms)
+[ RUN      ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[       OK ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits (2 ms)
+[ RUN      ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+[       OK ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect (2 ms)
+[ RUN      ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+[       OK ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics (4 ms)
+[ RUN      ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault (1 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (7 ms)
+[ RUN      ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+[       OK ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter (7 ms)
+[ RUN      ] SplitKvTest.NonDefaultStreamMatchesDefaultStream
+[       OK ] SplitKvTest.NonDefaultStreamMatchesDefaultStream (1 ms)
+[----------] 12 tests from SplitKvTest (439 ms total)
+
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (3 ms)
+[----------] 1 test from SplitKvBatchTest (3 ms total)
+
+[----------] 5 tests from PagedDirectTest
+[ RUN      ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[       OK ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle (72 ms)
+[ RUN      ] PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows
+[       OK ] PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows (2 ms)
+[ RUN      ] PagedDirectTest.EmptyVisibleWindowMatchesLegacy
+[       OK ] PagedDirectTest.EmptyVisibleWindowMatchesLegacy (0 ms)
+[ RUN      ] PagedDirectTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] PagedDirectTest.ShortBlockTableIsGuardedWithoutFault (1 ms)
+[ RUN      ] PagedDirectTest.MultiLayerPoolOffsetIsAddressable
+[       OK ] PagedDirectTest.MultiLayerPoolOffsetIsAddressable (4 ms)
+[----------] 5 tests from PagedDirectTest (81 ms total)
+
+[----------] Global test environment tear-down
+[==========] 18 tests from 3 test suites ran. (524 ms total)
+[  PASSED  ] 18 tests.
+========= ERROR SUMMARY: 0 errors

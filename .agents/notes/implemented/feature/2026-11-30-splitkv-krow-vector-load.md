@@ -16,12 +16,15 @@ GQA-packed 原型已经证明“减少 GQA 重复读取”的内存共享收益�
 ## Decision
 
 decode online-softmax 的 QK 阶段在 `head_dim % 8 == 0` 且当前 K 行指针
-16B 对齐时按 `uint4`/16B 读取 K 行，再按原 `d` 升序逐个解包做 FP32 累加；
+16B 对齐时按 16B 粒度读取 K 行，再按原 `d` 升序逐个解包做 FP32 累加；
 `head_dim=64` 使用编译期展开，其它满足倍数与对齐条件的 head_dim 使用动态
 向量循环，不满足条件时保留原标量路径。tile、split、GQA 映射、online
 softmax、V 累加和 CUDA Graph launch 形状不变。解包使用显式 16-bit 位提取
 和 `__ushort_as_half`，不依赖 `reinterpret_cast<const half2*>(&x)` 的严格
-别名行为。
+别名行为。外层行读取集中在 `qk_load_vec8`：CUDA>=11.2 用
+`__builtin_assume_aligned` 保留 16B load codegen，再用 `memcpy` 复制到
+`uint4` 对象表示；CUDA 11.0/11.1 没有该 device builtin，保留原
+`reinterpret_cast<const uint4*>` fallback 以维持 CUDA 11.0+ 兼容。
 
 小形状 sweep 后补充保守门控：可见长度 `<64` 时仍走标量路径，避免
 visible 8/32 的 0.4–0.5µs 级回归；visible≥64 后按对齐条件启用 vec8。
@@ -54,8 +57,13 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   Ti/sm120 复核证明不能把 direct 单遍全局禁用当成通用修复；移除该禁用后
   visible512/1024 direct 单遍恢复与未禁用 vec8 binary 基本持平，同 binary
   ctest 285/285 通过；prompt192 FFI 在 sm120 上 checksum 相同、final 与
-  pregate 差距约 0.15%–0.30%。paged-serving 配对闭环证据见 paged-serving
-  `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
+  pregate 差距约 0.15%–0.30%。进一步 batch100 三臂 sweep 显示 direct 单遍
+  长窗口 final 相对 scalar base 约 −21% 到 −22%，contiguous/legacy 长窗口仍有
+  架构相关退化；这些不是生产默认路径。memcpy helper 与旧 `uint4` 读取的
+  LDG.E.128 指纹均为 30，长窗口稳定路径差异约 ±0.2% 内；helper 版本 ctest
+  285/285、memcheck 0 errors、racecheck 0 hazards。scalar base 对 memcpy
+  helper final 的 prompt192 FFI 均值约 −3.93%，checksum 相同。paged-serving
+  配对闭环证据见 paged-serving `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered
 
@@ -68,6 +76,12 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   才可单独评审，本轮不叠加变量。
 - 只保留孤立原型不生产化——风险最低；但原型 bitwise 与交替 FFI 收益均
   明确，且生产实现保留运行时 fallback，因此采用小范围生产接入。
+- 无条件改成裸 `memcpy`——形式上最简洁；但 sm120 SASS 对照显示它没有生成
+  128-bit load（LDG.E.128=0），会直接丢失本优化的核心收益，因此必须与
+  CUDA>=11.2 的 alignment hint 一起使用。
+- 为形式化类型安全无条件使用 assume-aligned memcpy——能消除所有路径的
+  `uint4` reinterpret 读取；但 CUDA 11.0/11.1 不支持该 device builtin，而项目仍
+  声明 CUDA 11.0+，因此保留版本条件 fallback，不提升最低 CUDA 版本。
 
 ## Consequences
 
@@ -76,7 +90,9 @@ decode 实测 step time 降低约 7.2%，且输出 checksum 相同。实现范�
 不引入新 workspace、launch 形状或数值重排。
 
 代价与边界：`decode_online_softmax_range` 增加运行时 alignment/head_dim
-分支；`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
+分支；`qk_load_vec8` 增加一个 CUDA 版本条件分支，现代 CUDA 用 memcpy 改善
+对象表示来源，旧 CUDA 11.0/11.1 仍保留惯用 `uint4` reinterpret fallback。
+`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
 visible<64 现在刻意保留标量路径，因此这些形状不再享受 vec8 收益，但也
 避免已测回归；visible 由 device memory 动态读取，该门控仍保持 CUDA
 Graph replay 语义。direct paged 单遍不做全局禁用，避免把 RTX 4090 上的

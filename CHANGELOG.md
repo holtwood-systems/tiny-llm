@@ -16,6 +16,7 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Added
 
+- 2026-12-01：将 attention K-row vec8 的 16B 行读取集中到 `qk_load_vec8`：CUDA>=11.2 使用 `__builtin_assume_aligned` + `memcpy` 复制对象表示并保留 128-bit load codegen，CUDA 11.0/11.1 保留兼容 fallback。RTX 5070 Ti/sm120 三臂归因确认 direct 单遍长窗口相对 scalar base 约 −21% 到 −22%；memcpy helper 长窗口稳定路径与旧实现 ±0.2% 内，ctest 285/285、memcheck 0 errors、racecheck 0 hazards；prompt192 FFI scalar base→helper final 均值约 −3.93%，checksum 相同。
 - 2026-12-01：收紧 attention K-row vec8 边界并完成 FFI 链接审计：half 解包改为显式 16-bit 位提取；visible<64 保留标量路径以消除小形状回归；direct paged 单遍不做全局禁用，因为 RTX 5070 Ti/sm120 复测证明该禁用会造成跨架构退化。生产 direct split-KV visible≥64 路径不变。prompt192 FFI 已确认使用 base/vec8 独立静态库分别链接，不依赖旧 object 前置覆盖；RTX 5070 Ti/sm120 复测 checksum 相同，final/pregate 差距约 0.15%–0.30%。
 - 2026-12-01：补充 attention K-row vec8 的 prompt192 FFI 配对与小形状边界：真实 GGUF B=8 graph-on prompt192 为 2.804384→2.698177 ms/step（−3.79%，checksum 相同）；direct splitkv8 kernel sweep 在 visible 8/32 有 0.4–0.5µs 级小幅回归，visible≥64 为正，paged-serving 配对闭环 TPOT p50 c1–c8 −1.7%至−2.9%。证据见 `docs/performance/results/2026-11-30-rtx4090-attention-krow-vec8.md`。
 - 2026-11-30：decode attention 的 QK K 行读取在 `head_dim%8==0` 且 16B 对齐时改用 `uint4`/16B 向量加载，`head_dim=64` 编译期展开，非对齐/非倍数几何保留标量 fallback；仍按原 d 升序 FP32 累加，不叠加 V 侧或 GQA 结构变更。RTX 4090 孤立 24 层 graph 原型 B=8/split8 为 −53.2%，真实 GGUF FFI batch graph-on 交替 A/B 为 3.053145→2.832894 ms/step（−7.21%，checksum 相同）；ctest 285/285、targeted memcheck/racecheck 干净。证据见 `docs/performance/results/2026-11-30-rtx4090-attention-krow-vec8.md`。

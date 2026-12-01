@@ -1,0 +1,20 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvTest.SplitContiguousAndPagedAgreeBitwise:SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager:PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[==========] Running 3 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 2 tests from SplitKvTest
+[ RUN      ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+[       OK ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise (1002 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (214 ms)
+[----------] 2 tests from SplitKvTest (1216 ms total)
+
+[----------] 1 test from PagedDirectTest
+[ RUN      ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[       OK ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle (1597 ms)
+[----------] 1 test from PagedDirectTest (1597 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 2 test suites ran. (2814 ms total)
+[  PASSED  ] 3 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)
