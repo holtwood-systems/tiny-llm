@@ -21,6 +21,10 @@ Markdown 页面作为站点源构建，普通 `.cu` 文件不会成为可路由�
 - 对仍在维护面的源码执行 clang-format-18，恢复 `Format → Build and Test` 链路。
 - docs 页面中指向 `.cu` 证据源码的引用改为 GitHub blob 外链；证据原文仍在仓内，
   但不要求 VitePress 把 `.cu` 当页面路由。
+- Pages workflow 按官方推荐拆成 `build` 与 `deploy` 两个 job，`deploy` 通过
+  `needs: build` 等待 artifact 完成；`actions/deploy-pages` 使用显式
+  `id: deployment` 输出页面 URL。这样避免同一 job 内 artifact 元数据尚未可见
+  时立即部署的竞态。构建依赖安装改用 `npm ci`，与 lockfile 一致。
 - 不放宽 clang-format 规则、不关闭 dead-link 检查、不降低 CI 门禁强度。
 
 ## Alternatives considered
@@ -39,4 +43,6 @@ Markdown 页面作为站点源构建，普通 `.cu` 文件不会成为可路由�
   因此 docs 下只应保存证据与文档，不保存待维护产品源码。
 - **验证**：本地用 clang-format 18.1.8 对非 docs 维护面执行 dry-run 应无违规；
   `npm run build` 在 docs 目录应完成且无 dead link；GitHub Actions 的 CI/Pages
-  应以最新 push 核验。
+  应以最新 push 核验。2026-12-01 的 d87c1f0 Pages 失败发生在 artifact 已成功
+  上传后的 deploy 查询阶段（`Found 0 artifact(s)`），不是 VitePress 构建失败，
+  因此采用 build/deploy 分 job 而不是关闭部署检查。
