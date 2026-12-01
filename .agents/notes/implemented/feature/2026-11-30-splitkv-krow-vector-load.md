@@ -53,7 +53,8 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   visible≥64 转为正收益；后续实现按该边界加入 visible≥64 门控。RTX 5070
   Ti/sm120 复核证明不能把 direct 单遍全局禁用当成通用修复；移除该禁用后
   visible512/1024 direct 单遍恢复与未禁用 vec8 binary 基本持平，同 binary
-  ctest 285/285 通过。paged-serving 配对闭环证据见 paged-serving
+  ctest 285/285 通过；prompt192 FFI 在 sm120 上 checksum 相同、final 与
+  pregate 差距约 0.15%–0.30%。paged-serving 配对闭环证据见 paged-serving
   `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered

@@ -82,6 +82,9 @@ prompt448 早期 FFI 曾使用旧 attention object 前置的链接技巧，因�
 - RTX 5070 Ti/sm120 数据只用于新增架构的正确性与相对方向复核，不覆盖
   RTX 4090 serving 结论。它显示 direct 单遍禁用会造成架构相关退化，因此
   最终没有保留该禁用；raw JSONL 为 `krow_gate_sm120_{pregate,gated,final}_bs16.jsonl`。
-  同一 final binary 在 RTX 5070 Ti/sm120 + CUDA 13.3 下 ctest 285/285 通过。
+  同一 final binary 在 RTX 5070 Ti/sm120 + CUDA 13.3 下 ctest 285/285 通过；
+  prompt192 FFI graph-on B=8 split8 两轮交替为 pregate 3.638–3.666ms/step、
+  final 3.649–3.672ms/step，差异约 0.15%–0.30% 且 checksum 均为
+  `7959593750005994220`，原始 CSV 为 `ffi192_graph_batch_sm120_ab.raw.csv`。
 - 本次只改 K/QK 读取。V 侧、warp-per-token 归约、cp.async staging 与
   GQA-packed 均未叠加；其中 GQA-packed 大重构仍维持既有负结果。
