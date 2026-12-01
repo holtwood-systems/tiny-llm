@@ -19,7 +19,14 @@ decode online-softmax 的 QK 阶段在 `head_dim % 8 == 0` 且当前 K 行指针
 16B 对齐时按 `uint4`/16B 读取 K 行，再按原 `d` 升序逐个解包做 FP32 累加；
 `head_dim=64` 使用编译期展开，其它满足倍数与对齐条件的 head_dim 使用动态
 向量循环，不满足条件时保留原标量路径。tile、split、GQA 映射、online
-softmax、V 累加和 CUDA Graph launch 形状不变。
+softmax、V 累加和 CUDA Graph launch 形状不变。解包使用显式 16-bit 位提取
+和 `__ushort_as_half`，不依赖 `reinterpret_cast<const half2*>(&x)` 的严格
+别名行为。
+
+小形状 sweep 后补充两条保守门控：可见长度 `<64` 时仍走标量路径，避免
+visible 8/32 的 0.4–0.5µs 级回归；direct paged 单遍（非 split）路径也保持
+标量，因为该路径在长窗口 sweep 中 vec8 实测回归。生产默认 direct split-KV、
+contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
 
 ## Evidence
 
@@ -37,9 +44,13 @@ softmax、V 累加和 CUDA Graph launch 形状不变。
 - 全量 ctest 285/285 通过；targeted memcheck 0 errors，racecheck
   0 hazards / 0 warnings。
 - prompt192 FFI 配对（贴近 serving work 平均 prompt）为 −3.79%，checksum
-  相同；小形状 sweep 显示 visible 8/32 的 direct splitkv8 有 0.4–0.5µs
-  级小幅回归，visible≥64 转为正收益。paged-serving 配对闭环证据见
-  paged-serving `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
+  相同；该 prompt192 配对使用 `/root/tiny-llm-base/build/libtiny_llm.a` 与
+  vec8 worktree 的独立 `libtiny_llm.a` 分别链接两个 benchmark binary，不依赖
+  旧 object 前置覆盖，因此关闭了 FFI baseline linking 疑问。小形状 sweep
+  显示 visible 8/32 的 direct splitkv8 有 0.4–0.5µs 级小幅回归，
+  visible≥64 转为正收益；后续实现已按该边界加入 visible≥64 与 direct
+  单遍禁用门控。paged-serving 配对闭环证据见 paged-serving
+  `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered
 
@@ -61,7 +72,9 @@ decode 实测 step time 降低约 7.2%，且输出 checksum 相同。实现范�
 
 代价与边界：`decode_online_softmax_range` 增加运行时 alignment/head_dim
 分支；`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
-paged-serving graph-batch 配对闭环显示 TPOT p50 c1–c8 下降
+visible<64 与 direct paged 单遍现在刻意保留标量路径，因此这些形状不再
+享受 vec8 收益，但也避免已测回归；visible 由 device memory 动态读取，
+该门控仍保持 CUDA Graph replay 语义。paged-serving graph-batch 配对闭环显示 TPOT p50 c1–c8 下降
 1.7%–2.9%、c1–c4 throughput 提升约 1.3%–1.4%，因此现在可以把结论限定为
 小幅 serving 正收益；c8 throughput 受 TTFT/排队噪声影响未分辨。
 若未来改 K/V pool 布局或引入非 16B 对齐视图，必须保留现有运行时

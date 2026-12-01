@@ -53,14 +53,26 @@ RTX 4090 证据链为正向：
 相对非 split 的 bitwise 字段在若干几何为 false，这是 split-KV 归约顺序的
 既有语义，并非 vec8 引入；`within_tolerance` 全为 true。原始 JSONL：
 `krow_smallshape_{base,vec8}_v*.jsonl`。该边界不影响 work 数据集
-（decode 起始 visible≥128）的 serving 解释，但提示极短上下文可能需要
-长度门控或进一步 occupancy 分析。
+（decode 起始 visible≥128）的 serving 解释。后续实现已做两项保守修正：
+visible<64 时保留标量路径，direct paged 单遍（非 split）也保留标量路径；
+生产默认 direct split-KV 与 visible≥64 场景不受影响。
+
+## FFI baseline 链接审计补充
+
+prompt448 早期 FFI 曾使用旧 attention object 前置的链接技巧，因此 baseline
+解析路径需要额外审计。后续更贴近 serving 的 prompt192 配对已经不再依赖该
+技巧：同一个 `benchffi192.o` 分别链接 `/root/tiny-llm-base/build/libtiny_llm.a`
+与 vec8 worktree 构建的独立 `libtiny_llm.a`，生成两个独立 benchmark binary
+后交替执行。因而 prompt192 的 −3.79% 与 checksum 相同结论不受 object
+前置覆盖是否成功影响；paged-serving 配对也使用两个独立 release binary。
 
 ## 边界
 
 - kernel/FFI 层收益不等于端到端吞吐；paged-serving graph-batch 配对闭环
   已确认 TPOT 小幅改善，但 c8 throughput 受 TTFT/排队噪声影响未分辨。
-- 向量路径只在运行时满足 `head_dim%8==0` 与 16B 对齐时启用；不满足时保留
-  原标量读取。Qwen2.5-0.5B 的 `head_dim=64` 命中编译期展开路径。
+- 向量路径只在运行时满足 `head_dim%8==0`、16B 对齐、visible≥64 且不是
+  direct paged 单遍时启用；不满足时保留原标量读取。Qwen2.5-0.5B 的
+  `head_dim=64` 命中编译期展开路径。半字解包使用显式位提取，不依赖
+  严格别名行为。
 - 本次只改 K/QK 读取。V 侧、warp-per-token 归约、cp.async staging 与
   GQA-packed 均未叠加；其中 GQA-packed 大重构仍维持既有负结果。

@@ -140,13 +140,13 @@ __device__ __forceinline__ float qk_dot_scalar(const half *q_smem, const half *k
 }
 
 __device__ __forceinline__ float qk_half2_low(uint32_t x) {
-    const half2 h = *reinterpret_cast<const half2 *>(&x);
-    return __low2float(h);
+    // uint4 按 little-endian 装入内存中连续的两个 half；低位 16 bit 是第一个 half。
+    // 用位提取而不是 reinterpret_cast<half2*>(&x)，避免依赖严格别名规则的实现细节。
+    return __half2float(__ushort_as_half(static_cast<unsigned short>(x & 0xffffu)));
 }
 
 __device__ __forceinline__ float qk_half2_high(uint32_t x) {
-    const half2 h = *reinterpret_cast<const half2 *>(&x);
-    return __high2float(h);
+    return __half2float(__ushort_as_half(static_cast<unsigned short>(x >> 16)));
 }
 
 template <int kHeadDim>
@@ -181,7 +181,7 @@ __device__ __forceinline__ void
 decode_online_softmax_range(const half *q_smem, half *output, float *scores, float *red,
                             float *out_acc, Rows rows, int begin, int end, int head_dim,
                             float scale, int tid, int nthreads, float *partial_m, float *partial_l,
-                            float *partial_acc) {
+                            float *partial_acc, bool use_vec8) {
     float running_max = -FLT_MAX;
     float running_sum = 0.0f;
 
@@ -197,7 +197,7 @@ decode_online_softmax_range(const half *q_smem, half *output, float *scores, flo
         for (int i = tid; i < tile_size; i += nthreads) {
             const half *k_pos = rows.k_row(tile_start + i);
             const bool  vec_ok =
-                (head_dim % 8) == 0 && (reinterpret_cast<uintptr_t>(k_pos) & 0xf) == 0;
+                use_vec8 && (head_dim % 8) == 0 && (reinterpret_cast<uintptr_t>(k_pos) & 0xf) == 0;
             float score = 0.0f;
             if (vec_ok && head_dim == 64) {
                 score = qk_dot_vec8<64>(q_smem, k_pos, head_dim);
@@ -304,7 +304,7 @@ __global__ void attention_decode_kernel(const half *__restrict__ query,
     ContiguousRows rows{k, v, kv_stride};
     decode_online_softmax_range<ContiguousRows, true>(q_smem, o, scores, red, out_acc, rows, 0,
                                                       visible_len, head_dim, scale, tid, nthreads,
-                                                      nullptr, nullptr, nullptr);
+                                                      nullptr, nullptr, nullptr, visible_len >= 64);
 }
 
 void attention_decode(const half *query, const half *k_cache, const half *v_cache, half *output,
@@ -445,9 +445,10 @@ __global__ void attention_decode_paged_kernel(
     rows.row_elem = row_elem;
     rows.tile_start = 0;
 
+    // direct 单遍在长窗口 vec8 实测回归（小形状 sweep）；该路径保持标量。
     decode_online_softmax_range<PagedRows, true>(q_smem, o, scores, red, out_acc, rows, 0,
                                                  visible_tokens, head_dim, scale, tid, nthreads,
-                                                 nullptr, nullptr, nullptr);
+                                                 nullptr, nullptr, nullptr, false);
 }
 
 void attention_decode_paged(const half *query, const half *k_pool_layer, const half *v_pool_layer,
@@ -588,7 +589,7 @@ attention_decode_splitkv_kernel(const half *__restrict__ query, const half *__re
     ContiguousRows rows{k, v, kv_stride};
     decode_online_softmax_range<ContiguousRows, false>(q_smem, o, scores, red, out_acc, rows, begin,
                                                        end, head_dim, scale, tid, nthreads, pb,
-                                                       pb + 1, pb + 2);
+                                                       pb + 1, pb + 2, visible_len >= 64);
 }
 
 // 分页 KV 的分段 partial：与上面同构，只换取址策略（池 + 块表）。
@@ -653,7 +654,7 @@ __global__ void attention_decode_paged_splitkv_kernel(
 
     decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
                                                   head_dim, scale, tid, nthreads, pb, pb + 1,
-                                                  pb + 2);
+                                                  pb + 2, visible_tokens >= 64);
 }
 
 __global__ void attention_decode_paged_splitkv_batch_kernel(
@@ -710,7 +711,7 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     float *pb = partial + row_base + (static_cast<size_t>(q_head) * num_splits + split) * stride;
     decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
                                                   head_dim, scale, tid, nthreads, pb, pb + 1,
-                                                  pb + 2);
+                                                  pb + 2, visible_tokens >= 64);
 }
 
 __global__ void attention_splitkv_combine_batch_kernel(const float *__restrict__ partial,
