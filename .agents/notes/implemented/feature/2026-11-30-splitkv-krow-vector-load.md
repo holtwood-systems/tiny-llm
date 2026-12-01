@@ -73,8 +73,8 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   才可单独评审，本轮不叠加变量。
 - 只保留孤立原型不生产化——风险最低；但原型 bitwise 与交替 FFI 收益均
   明确，且生产实现保留运行时 fallback，因此采用小范围生产接入。
-- 改成裸 `memcpy`——形式上最简洁；但 sm120 SASS 对照显示它没有生成
-  128-bit load（LDG.E.128=0），会直接丢失本优化的核心收益。
+- 不加 alignment hint 直接使用 `memcpy`——形式上最简洁；但 sm120 的 `std::memcpy`
+  对照没有生成 128-bit load（LDG.E.128=0），存在直接丢失本优化核心收益的风险。
 - 用 `__builtin_assume_aligned` + `memcpy` 替代外层 `uint4` 读取——最强理由是
   可以进一步减少类型双关，而且 CUDA 13.3/sm120 上性能、SASS 向量指纹和正确性
   均持平；但 CUDA 11.8 + GCC 10 CI 编译直接 nvcc segmentation fault。继续保留
