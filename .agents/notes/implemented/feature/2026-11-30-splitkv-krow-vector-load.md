@@ -21,10 +21,7 @@ decode online-softmax 的 QK 阶段在 `head_dim % 8 == 0` 且当前 K 行指针
 向量循环，不满足条件时保留原标量路径。tile、split、GQA 映射、online
 softmax、V 累加和 CUDA Graph launch 形状不变。解包使用显式 16-bit 位提取
 和 `__ushort_as_half`，不依赖 `reinterpret_cast<const half2*>(&x)` 的严格
-别名行为。外层行读取集中在 `qk_load_vec8`：CUDA>=11.2 用
-`__builtin_assume_aligned` 保留 16B load codegen，再用 `memcpy` 复制到
-`uint4` 对象表示；CUDA 11.0/11.1 没有该 device builtin，保留原
-`reinterpret_cast<const uint4*>` fallback 以维持 CUDA 11.0+ 兼容。
+别名行为。
 
 小形状 sweep 后补充保守门控：可见长度 `<64` 时仍走标量路径，避免
 visible 8/32 的 0.4–0.5µs 级回归；visible≥64 后按对齐条件启用 vec8。
@@ -59,11 +56,11 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   ctest 285/285 通过；prompt192 FFI 在 sm120 上 checksum 相同、final 与
   pregate 差距约 0.15%–0.30%。进一步 batch100 三臂 sweep 显示 direct 单遍
   长窗口 final 相对 scalar base 约 −21% 到 −22%，contiguous/legacy 长窗口仍有
-  架构相关退化；这些不是生产默认路径。memcpy helper 与旧 `uint4` 读取的
-  LDG.E.128 指纹均为 30，长窗口稳定路径差异约 ±0.2% 内；helper 版本 ctest
-  285/285、memcheck 0 errors、racecheck 0 hazards。scalar base 对 memcpy
-  helper final 的 prompt192 FFI 均值约 −3.93%，checksum 相同。paged-serving
-  配对闭环证据见 paged-serving `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
+  架构相关退化；这些不是生产默认路径。曾评估 assume-aligned `memcpy` 原型，
+  CUDA 13.3/sm120 上 SASS 向量加载指纹、长窗口性能、ctest、memcheck、racecheck
+  与 prompt192 FFI 均正向；但 CUDA 11.8 + GCC 10 CI 编译 attention.cu 时 nvcc
+  segmentation fault，说明该形式化清理会引入真实工具链风险。生产实现因此保留
+  惯用 `uint4` 读取。`memcpy` 原型数据仅作为负证据归档。paged-serving 配对闭环证据见 paged-serving `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered
 
@@ -76,12 +73,13 @@ contiguous/legacy 以及 visible≥64 路径仍使用 vec8。
   才可单独评审，本轮不叠加变量。
 - 只保留孤立原型不生产化——风险最低；但原型 bitwise 与交替 FFI 收益均
   明确，且生产实现保留运行时 fallback，因此采用小范围生产接入。
-- 无条件改成裸 `memcpy`——形式上最简洁；但 sm120 SASS 对照显示它没有生成
-  128-bit load（LDG.E.128=0），会直接丢失本优化的核心收益，因此必须与
-  CUDA>=11.2 的 alignment hint 一起使用。
-- 为形式化类型安全无条件使用 assume-aligned memcpy——能消除所有路径的
-  `uint4` reinterpret 读取；但 CUDA 11.0/11.1 不支持该 device builtin，而项目仍
-  声明 CUDA 11.0+，因此保留版本条件 fallback，不提升最低 CUDA 版本。
+- 改成裸 `memcpy`——形式上最简洁；但 sm120 SASS 对照显示它没有生成
+  128-bit load（LDG.E.128=0），会直接丢失本优化的核心收益。
+- 用 `__builtin_assume_aligned` + `memcpy` 替代外层 `uint4` 读取——最强理由是
+  可以进一步减少类型双关，而且 CUDA 13.3/sm120 上性能、SASS 向量指纹和正确性
+  均持平；但 CUDA 11.8 + GCC 10 CI 编译直接 nvcc segmentation fault。继续保留
+  需要增加 CUDA 版本条件实现，却只解决目前没有实际故障证据的理论别名问题，
+  不符合 KISS 与跨工具链稳健性，因此拒绝生产化。
 
 ## Consequences
 
@@ -90,9 +88,7 @@ decode 实测 step time 降低约 7.2%，且输出 checksum 相同。实现范�
 不引入新 workspace、launch 形状或数值重排。
 
 代价与边界：`decode_online_softmax_range` 增加运行时 alignment/head_dim
-分支；`qk_load_vec8` 增加一个 CUDA 版本条件分支，现代 CUDA 用 memcpy 改善
-对象表示来源，旧 CUDA 11.0/11.1 仍保留惯用 `uint4` reinterpret fallback。
-`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
+分支；`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
 visible<64 现在刻意保留标量路径，因此这些形状不再享受 vec8 收益，但也
 避免已测回归；visible 由 device memory 动态读取，该门控仍保持 CUDA
 Graph replay 语义。direct paged 单遍不做全局禁用，避免把 RTX 4090 上的

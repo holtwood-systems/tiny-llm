@@ -63,7 +63,7 @@ visible512/1024 direct 单遍回到 0.0351/0.0678ms，与未禁用 vec8 的
 pregate binary 基本持平。生产默认 direct split-KV 与 visible≥64
 场景不受影响。
 
-## 2026-12-01 补充：sm120 三臂归因与 memcpy 加载
+## 2026-12-01 补充：sm120 三臂归因与 memcpy 原型负证据
 
 为区分 vec8 本身、`visible>=64` 门控与严格位解包的影响，在 RTX 5070 Ti/
 sm120 + CUDA 13.3 上用三个独立 binary 做 batch100 DPA sweep：scalar base
@@ -73,29 +73,27 @@ sm120 + CUDA 13.3 上用三个独立 binary 做 batch100 DPA sweep：scalar base
 visible1024 base 0.086068ms、final 0.067741ms，约 −21% 到 −22%）。
 contiguous/legacy 长窗口在 sm120 上仍表现为 +13% 到 +17% 的架构相关退化，
 但它们不是当前生产默认路径；direct split-KV 的 small visible 门控生效，
-visible<64 的 final 与 pregate 均为标量路径。小/中形状在 WSL 环境的时钟波动下
-CV 较高，因此这些 sweep 只用于方向性归因，不作为精确吞吐承诺。
+visible<64 的 final 与 pregate 均为标量路径。小/中形状在 WSL 环境的时钟
+波动下 CV 较高，因此这些 sweep 只用于方向性归因，不作为精确吞吐承诺。
 
-外层 `uint4` 读取随后改为集中式 `qk_load_vec8` helper：CUDA>=11.2 时先经
-`__builtin_assume_aligned` 表达调用者已验证的 16B 对齐，再用 `memcpy` 把
-K 行 16 字节复制到 `uint4` 对象表示；CUDA 11.0/11.1 没有该 device builtin，
-保留原 `reinterpret_cast<const uint4*>` 读取以维持已声明的 CUDA 11.0+
-兼容。裸 `memcpy` 对照没有生成 128-bit load（LDG.E.128=0），而
-assume-aligned memcpy 与旧实现的 SASS 指纹均为 LDG.E.128=30。batch100
-A/B/A/B 中长窗口稳定路径 final/helper 基本持平（visible512/1024 direct、
-contiguous、legacy 差异约 ±0.2% 内），小形状差异受前述时钟噪声主导；原始
-JSONL 为 `krow_memcpy_{final_a,helper_a,helper_b,final_b}_sm120_bs100.jsonl`。
-helper 版本在 sm120 上 ctest 285/285 通过，targeted memcheck 18/18、0 errors，
-racecheck 3/3、0 hazards / 0 warnings（日志：`memcheck_sm120_memcpy.txt`、
-`racecheck_sm120_memcpy.txt`）。
+随后评估过把外层 `uint4 reinterpret_cast` 改成 assume-aligned `memcpy` 的
+原型：CUDA 13.3/sm120 上，裸 `memcpy` 没有生成 128-bit load（LDG.E.128=0），
+而 `__builtin_assume_aligned` + `memcpy` 与旧实现的 SASS 指纹均为
+LDG.E.128=30；batch100 原型 A/B/A/B 的长窗口稳定路径基本持平，ctest、
+memcheck、racecheck 也均通过。真实 GGUF prompt192 FFI graph-on B=8 split8
+中，scalar base 两轮为 3.813735/3.857750 ms/step，memcpy 原型两轮为
+3.680381/3.689589 ms/step，均值约 −3.93%，checksum 均为
+`7959593750005994220`。原始数据：
+`krow_memcpy_{final_a,helper_a,helper_b,final_b}_sm120_bs100.jsonl`、
+`ffi192_graph_batch_sm120_base_helper.raw.csv`、`memcheck_sm120_memcpy.txt`、
+`racecheck_sm120_memcpy.txt`。
 
-真实 GGUF prompt192 FFI graph-on B=8 split8 进一步比较 scalar base 与 memcpy
-helper final：base 两轮 3.813735/3.857750 ms/step，helper 两轮
-3.680381/3.689589 ms/step，均值约 **−3.93%**，checksum 均为
-`7959593750005994220`。原始 CSV：
-`ffi192_graph_batch_sm120_base_helper.raw.csv`。这说明最终严格位解包、
-visible 门控与 memcpy helper 叠加后，sm120 上仍保留与 RTX 4090 prompt192
-相近量级的正向 FFI 收益。
+但该原型没有生产化：项目 CI 使用 CUDA 11.8 + GCC 10 编译，`nvcc` 在编译
+`kernels/attention.cu` 时直接 segmentation fault。虽然可以再把分支限制到
+CUDA 12+，但这会保留一套仅为了理论类型纯洁性的工具链条件实现；原始
+`reinterpret_cast<const uint4*>` 是 CUDA 向量加载的惯用写法，且目前没有
+任何实际错误、sanitizer 或数值证据表明它构成缺陷。按 KISS 与跨工具链稳健性，
+最终保留原 `uint4` 读取。`memcpy` 数据仅作为已评估负证据归档。
 
 ## FFI baseline 链接审计补充
 
@@ -112,7 +110,7 @@ prompt448 早期 FFI 曾使用旧 attention object 前置的链接技巧，因�
   已确认 TPOT 小幅改善，但 c8 throughput 受 TTFT/排队噪声影响未分辨。
 - 向量路径只在运行时满足 `head_dim%8==0`、16B 对齐且 visible≥64 时启用；
   不满足时保留原标量读取。Qwen2.5-0.5B 的 `head_dim=64` 命中编译期展开
-  路径。半字解包使用显式位提取；CUDA>=11.2 的 16B 行读取经 assume-aligned memcpy 复制对象表示，旧 CUDA 11.0/11.1 保留兼容 fallback。
+  路径。半字解包使用显式位提取，不依赖严格别名行为。
 - RTX 5070 Ti/sm120 数据只用于新增架构的正确性与相对方向复核，不覆盖
   RTX 4090 serving 结论。它显示 direct 单遍禁用会造成架构相关退化，因此
   最终没有保留该禁用；raw JSONL 为 `krow_gate_sm120_{pregate,gated,final}_bs16.jsonl`。

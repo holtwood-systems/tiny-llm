@@ -3,7 +3,6 @@
 #include "warp_utils.cuh"
 #include <cfloat>
 #include <cstdint>
-#include <cstring>
 
 namespace tiny_llm {
 namespace kernels {
@@ -150,28 +149,13 @@ __device__ __forceinline__ float qk_half2_high(uint32_t x) {
     return __half2float(__ushort_as_half(static_cast<unsigned short>(x >> 16)));
 }
 
-__device__ __forceinline__ uint4 qk_load_vec8(const half *k_pos) {
-    uint4 u;
-#if defined(__CUDACC_VER_MAJOR__) &&                                                               \
-    (__CUDACC_VER_MAJOR__ > 11 || (__CUDACC_VER_MAJOR__ == 11 && __CUDACC_VER_MINOR__ >= 2))
-    // 调用者已验证 16B 对齐。memcpy 复制对象表示，避免 half 内存到 uint4 的类型双关；
-    // assume_aligned 只用于让 CUDA 编译器保持与旧实现相同的 16B 向量 load。
-    const half *aligned_k = static_cast<const half *>(__builtin_assume_aligned(k_pos, 16));
-    memcpy(&u, aligned_k, sizeof(u));
-#else
-    // CUDA 11.0/11.1 还没有 __builtin_assume_aligned；保留旧读取以维持已声明的 11.0+ 兼容。
-    u = *reinterpret_cast<const uint4 *>(k_pos);
-#endif
-    return u;
-}
-
 template <int kHeadDim>
 __device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_pos, int head_dim) {
     const int limit = kHeadDim != 0 ? kHeadDim : head_dim;
     float     score = 0.0f;
 #pragma unroll
     for (int d = 0; d < limit; d += 8) {
-        const uint4 u = qk_load_vec8(k_pos + d);
+        const uint4 u = *reinterpret_cast<const uint4 *>(k_pos + d);
         score += __half2float(q_smem[d + 0]) * qk_half2_low(u.x);
         score += __half2float(q_smem[d + 1]) * qk_half2_high(u.x);
         score += __half2float(q_smem[d + 2]) * qk_half2_low(u.y);
