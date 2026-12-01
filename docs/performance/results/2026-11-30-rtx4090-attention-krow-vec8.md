@@ -79,9 +79,10 @@ visible<64 的 final 与 pregate 均为标量路径。小/中形状在 WSL 环�
 随后评估过把外层 `uint4 reinterpret_cast` 改成 assume-aligned `memcpy` 的
 原型：CUDA 13.3/sm120 上，未加 alignment hint 的 `std::memcpy` 对照没有生成 128-bit load（LDG.E.128=0），
 而 `__builtin_assume_aligned` + `memcpy` 与旧实现的 SASS 指纹均为
-LDG.E.128=30；batch100 原型 A/B/A/B 的长窗口稳定路径基本持平，ctest、
-memcheck、racecheck 也均通过。真实 GGUF prompt192 FFI graph-on B=8 split8
-中，scalar base 两轮为 3.813735/3.857750 ms/step，memcpy 原型两轮为
+LDG.E.128=30；batch100 原型 A/B/A/B 的长窗口稳定路径基本持平（该组 helper
+binary 使用 `std::memcpy` 原型）。后续 plain `memcpy` 版本的 ctest、memcheck、
+racecheck 也均通过。真实 GGUF prompt192 FFI graph-on B=8 split8 中，scalar
+base 两轮为 3.813735/3.857750 ms/step，plain `memcpy` 原型两轮为
 3.680381/3.689589 ms/step，均值约 −3.93%，checksum 均为
 `7959593750005994220`。原始数据：
 `krow_memcpy_{final_a,helper_a,helper_b,final_b}_sm120_bs100.jsonl`、
