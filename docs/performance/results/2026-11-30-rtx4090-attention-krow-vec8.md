@@ -35,10 +35,31 @@ RTX 4090 证据链为正向：
   bucket 共 12 个用例）：memcheck 0 errors；racecheck 0 hazards / 0 warnings。
 - FFI A/B checksum 相同：`1551918391831971210`。
 
+## 2026-12-01 补充：prompt192 FFI 与小形状边界
+
+为贴近 paged-serving work 数据集 prompt 长度（mean 189.845、median 189），
+补跑真实 GGUF FFI batch decode graph-on、prompt192、B=8、split8 三组交替
+进程 A/B。base 平均 2.804384 ms/step，vec8 平均 2.698177 ms/step，
+**−3.79%**；三组 delta 为 −3.815%/−3.742%/−3.804%，checksum 全部相同
+（`7959593750005994220`）。原始 CSV：`ffi192_graph_batch_ab.raw.csv`。
+该结果说明 prompt448 的 −7.21% 不能直接外推到 serving 短 prompt；serving
+端预期收益应更小。
+
+补充 `tiny_llm_kernel_bench --dpa-bench` 小形状 sweep（visible
+8/32/64/128/512/1024，block_size 16，split8，base/vec8 独立 binary 顺序
+配对）。生产默认 `direct_splitkv:8` 中位数：visible 8/32 分别约
++6.0%/+7.1%（小幅回归，绝对差约 0.4–0.5µs/kernel），visible 64/128
+约 −5.4%/−3.9%，visible 512/1024 约 −14.4%/−16.2%。`direct_splitkv`
+相对非 split 的 bitwise 字段在若干几何为 false，这是 split-KV 归约顺序的
+既有语义，并非 vec8 引入；`within_tolerance` 全为 true。原始 JSONL：
+`krow_smallshape_{base,vec8}_v*.jsonl`。该边界不影响 work 数据集
+（decode 起始 visible≥128）的 serving 解释，但提示极短上下文可能需要
+长度门控或进一步 occupancy 分析。
+
 ## 边界
 
-- 该收益是 kernel/FFI 层证据，不是 paged-serving closed-loop 吞吐承诺；
-  合入后仍需在 paged-serving 用四臂闭环验证 c1/c4/c8。
+- kernel/FFI 层收益不等于端到端吞吐；paged-serving graph-batch 配对闭环
+  已确认 TPOT 小幅改善，但 c8 throughput 受 TTFT/排队噪声影响未分辨。
 - 向量路径只在运行时满足 `head_dim%8==0` 与 16B 对齐时启用；不满足时保留
   原标量读取。Qwen2.5-0.5B 的 `head_dim=64` 命中编译期展开路径。
 - 本次只改 K/QK 读取。V 侧、warp-per-token 归约、cp.async staging 与

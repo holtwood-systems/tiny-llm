@@ -36,6 +36,10 @@ softmax、V 累加和 CUDA Graph launch 形状不变。
   checksum 相同。
 - 全量 ctest 285/285 通过；targeted memcheck 0 errors，racecheck
   0 hazards / 0 warnings。
+- prompt192 FFI 配对（贴近 serving work 平均 prompt）为 −3.79%，checksum
+  相同；小形状 sweep 显示 visible 8/32 的 direct splitkv8 有 0.4–0.5µs
+  级小幅回归，visible≥64 转为正收益。paged-serving 配对闭环证据见
+  paged-serving `benchmarks/serving/results/2026-11-30-RTX4090-krow-vec8/`。
 
 ## Alternatives considered
 
@@ -57,6 +61,8 @@ decode 实测 step time 降低约 7.2%，且输出 checksum 相同。实现范�
 
 代价与边界：`decode_online_softmax_range` 增加运行时 alignment/head_dim
 分支；`head_dim=64` 有编译期展开专用路径，其它几何的性能未单独证明。
-当前证据不是 paged-serving closed-loop 吞吐承诺；后续在 paged-serving
-四臂闭环验证 c1/c4/c8。若未来改 K/V pool 布局或引入非 16B 对齐视图，
-必须保留现有运行时 fallback 语义。
+paged-serving graph-batch 配对闭环显示 TPOT p50 c1–c8 下降
+1.7%–2.9%、c1–c4 throughput 提升约 1.3%–1.4%，因此现在可以把结论限定为
+小幅 serving 正收益；c8 throughput 受 TTFT/排队噪声影响未分辨。
+若未来改 K/V pool 布局或引入非 16B 对齐视图，必须保留现有运行时
+fallback 语义。
