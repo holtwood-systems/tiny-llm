@@ -6,6 +6,11 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,10 +40,21 @@ jobs:
             ${{ runner.os }}-docs-
 
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
         id: pages
 
       - name: Set VitePress base
-        run: echo "VITEPRESS_BASE=${{ steps.pages.outputs.base_path }}" >> "$GITHUB_ENV"
+        shell: bash
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_PATH}" ]]; then
+            base="/tiny-llm/"
+          else
+            base="${BASE_PATH%/}/"
+          fi
+          echo "VITEPRESS_BASE=${base}" >> "$GITHUB_ENV"
 
       - run: npm ci
         working-directory: docs
@@ -48,10 +64,12 @@ jobs:
           VITEPRESS_BASE: ${{ env.VITEPRESS_BASE }}
 
       - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           path: docs/.vitepress/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     needs: build
     environment:

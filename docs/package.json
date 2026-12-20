@@ -15,5 +15,8 @@
     "mermaid": "^11.12.2",
     "vitepress-plugin-llms": "^1.10.0",
     "vitepress-plugin-mermaid": "^2.0.17"
+  },
+  "overrides": {
+    "vite": "^6.4.6"
   }
 }
