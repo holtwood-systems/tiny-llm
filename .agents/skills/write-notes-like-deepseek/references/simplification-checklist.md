@@ -23,4 +23,4 @@
 
 - 符合信号且这个取舍需要留下来 → 写 `proposed/simplification` Note（Problem/Proposal/Alternatives/Acceptance/Risks）。
 - 已落地的 simplification → `implemented/simplification`，Consequences 同时写删掉的成本与省下的负担。
-- 触发 Note 树膨胀时，用 `archiving.md` 的“未来参考价值”判定是否归档，而非字数/年龄。
+- 触发 Note 树膨胀时，按「未来防坑价值」判定是否手工归档（所有权边界、否定性保证、易复踩的否决路线必须留在活跃区），而非字数/年龄。

@@ -82,15 +82,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # ── 主库 ─────────────────────────────────────────────────────────
-file(GLOB_RECURSE SOURCES "src/*.cpp" "kernels/*.cu")
+# CONFIGURE_DEPENDS：构建时重新 glob，新增源文件无需手动重跑 cmake。
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/*.cpp" "kernels/*.cu")
 # Exclude main.cpp / benchmark.cpp from library (they are standalone executables)
 list(FILTER SOURCES EXCLUDE REGEX "src/main\\.cpp$")
 list(FILTER SOURCES EXCLUDE REGEX "src/benchmark\\.cpp$")
-# 显式追加（GLOB 在增量构建时不会发现新文件；保留原 GLOB 不动，见 NOTE）
-list(APPEND SOURCES src/execution_common.cpp)
-list(APPEND SOURCES kernels/transpose_weights.cu)
-list(APPEND SOURCES kernels/paged_kv.cu)
-list(APPEND SOURCES kernels/sampling.cu)
 
 add_library(tiny_llm STATIC ${SOURCES})
 add_library(tiny_llm::tiny_llm ALIAS tiny_llm)

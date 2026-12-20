@@ -6,7 +6,7 @@ Status: implemented
   【维护提醒】
   1. 现行法律契约：代码重构、改名或路径变更时，同批就地更新事实。禁止把 Decision 改写成另一个决定。
   2. 时态纪律：严禁 ## Proposal / ## Plan / ## Acceptance criteria 等计划态标题；Decision 用现在时（门禁只拒标题）。
-  3. 归档契约：只插 Archived: YYYY-MM-DD 紧邻 Status: implemented。互链写在新笔记，不写进归档篇。
+  3. 归档契约：被完全取代且仍有独立防坑杠杆时，手工 git mv 到 archived/ 即冻结。互链写在新笔记，不写进归档篇。
 -->
 
 ## Problem

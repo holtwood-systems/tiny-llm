@@ -62,10 +62,8 @@ DeepSeek 的公开演进历史（deepseek-ai/deepseek-harness 的 git 记录）�
 2. **搬迁与吸收**：写入新 Note 的 `## Decision` / `## Alternatives considered` / `## Consequences`。
 3. **旧 Note 二选一**：
    - **删除**：新篇已写入旧篇全部独特内容，且入站链接已改完 → 物理删除，不进 `archived/`。
-   - **归档**：旧篇还有独立杠杆（否定性保证、所有权边界、重新引入条件）→ `archive-agent-note.ts`。只插 `Archived:` 一行；互链写在新笔记。
+   - **归档**：旧篇还有独立杠杆（否定性保证、所有权边界、重新引入条件）→ 手工 `git mv` 到 `archived/<class>/` 即冻结，无封印无 manifest；互链写在新笔记，不写进归档篇。
 4. **修复入站链接**：把仍指向旧路径的相对链接改到新 Note（引历史快照时才指向 `archived/`）。
-
-`--superseded-by` 只校验新笔记存在，并在新笔记末尾补一条指向归档路径的相对链接。
 
 ---
 
@@ -80,4 +78,4 @@ export class SessionFileHandlePool {
 }
 ```
 
-不是门禁。`check-note-anchors` 只做软报告，不进 CI。
+不是门禁，也没有校验脚本——靠 `rg "Note:"` 能搜到即可。
