@@ -11,8 +11,8 @@ from scripts.summarize_dpa import load_records, percentile, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "docs/performance/results/data"
-RAW_V1 = DATA / "2026-09-14-rtx5070ti-dpa.raw.jsonl"
-RAW_V2 = DATA / "2026-09-15-rtx5070ti-splitkv.raw.jsonl"
+RAW_V1 = DATA / "2026-09-14-rtx5070ti-dpa.raw.jsonl.gz"
+RAW_V2 = DATA / "2026-09-15-rtx5070ti-splitkv.raw.jsonl.gz"
 
 
 class DpaSummaryTests(unittest.TestCase):
@@ -189,7 +189,10 @@ class DpaSummaryTests(unittest.TestCase):
         first = subprocess.run(command, capture_output=True, text=True, check=True)
         second = subprocess.run(command, capture_output=True, text=True, check=True)
         self.assertEqual(first.stdout, second.stdout)
-        self.assertEqual(len(json.loads(first.stdout)["source_sha256"]), 64)
+        self.assertEqual(
+            json.loads(first.stdout)["source_sha256"],
+            "50e85c3b945be57e308a732cbdb905509045fa1c062df528417915fbe40adf0f",
+        )
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "summary.json"
             subprocess.run([*command, "--output", str(output)], check=True)

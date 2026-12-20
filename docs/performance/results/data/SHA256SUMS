@@ -1,0 +1,7 @@
+012e40595a29533c69a02c93a084097af10b6bd89f693e66621e4a7db33dd960  2026-09-14-rtx5070ti-dpa.raw.jsonl.gz
+1834b48fb98bb989252f9ca188d401f3b443a8d0192eabea66c2014e740da9fe  2026-09-15-rtx5070ti-splitkv.raw.jsonl.gz
+2662cfc3a083083031c9c4aeb27c112aacc9cfd22c1c9696474dcea1d02f1bd2  2026-11-29-rtx4090-dpa/dpa.raw.jsonl.gz
+5294d0b2d43b6970dc410bbee293c2a48f1ef661de3d4034b4d6cbaf42a74507  2026-11-30-splitkv-krow-vector/krow_gate_sm120_pregate_bs16.jsonl.gz
+713ab5b41ab2c61b248b0a1925759d566af9b3ad8d0bc9dfa2da86ebc695d446  2026-11-30-splitkv-krow-vector/krow_gate_sm120_gated_bs16.jsonl.gz
+d61bb6306d67bdbb88f439d4da809d3ecf124c761ba99739bbe3982af5a295ad  2026-11-30-splitkv-krow-vector/krow_gate_sm120_final_bs16.jsonl.gz
+fa72207785e91c15e5c02013e53363532855b15f0fdb6a80f23b27afdf1ef54c  2026-11-05-gpu-gate-sm52-failed.log.gz

@@ -1,8 +1,12 @@
 # Profiling / Benchmark 结果归档模板
 
 > 每个报告一个文件：`results/<YYYY-MM-DD>-<gpu型号>.md`。
-> 提交到仓库的只有 markdown 摘要；原始 `.nsys-rep` / `.ncu-rep` / 日志
-> 放仓库外（git-lfs 或本地 `reports/`，见 DEVELOPMENT_PLAN.md 风险区）。
+> 仓库内保留 markdown 报告、小 summary/metadata 和小型日志；原始
+> `.nsys-rep` / `.ncu-rep` 放仓库外（git-lfs 或本地 `reports/`，见
+> DEVELOPMENT_PLAN.md 风险区）。不小于 256 KiB 的 `.log/.jsonl/.out/.err`
+> 证据在归档时使用 `gzip -9 -n` 改为同名 `.gz`，删除原路径前先验证解压
+> payload SHA-256 与原文件一致，并把压缩 artifact 记入 `data/SHA256SUMS`；
+> 重算工具应透明接受 plain 或 `.gz`。
 
 ## 1. 元信息
 
@@ -17,7 +21,7 @@
 | benchmark schema | v2 |
 | llama.cpp commit（如对比） | |
 | 模型 | Qwen2.5-0.5B-Instruct GGUF Q4_K_M |
-| 原始日志路径 | `reports/<name>.nsys-rep`、`reports/<name>.ncu-rep`、stdout 重定向文件 |
+| 原始日志路径 | `reports/<name>.nsys-rep`、`reports/<name>.ncu-rep`、`data/<name>.log[.gz]` 或 JSONL artifact |
 
 ## 2. 复现命令（完整记录）
 

@@ -60,8 +60,8 @@ paged-kv、RoPE、w8a16 matmul、sampling）全挂，失败模式为输出全零
 - `build/` 的 CMakeCache 已含 `ARCHITECTURES:STRING=52`，旧缓存不会因
   本改动自动刷新；`cmake -S -B` 重复 configure 保留缓存值。换机或首跑
   前需用干净构建目录（本次验证用 `build-sm89/` 隔离）。
-- 证据链：失败批日志 `docs/performance/results/data/2026-11-05-gpu-gate.log`
-  （sm_52 + JIT 被拒，93 项失败）；compute-sanitizer 输出确认
+- 证据链：失败批日志 `docs/performance/results/data/2026-11-05-gpu-gate-sm52-failed.log.gz`
+  （sm_52 + JIT 被拒，93 项失败；gzip 归档的解压 payload 保持原字节）；compute-sanitizer 输出确认
   `cudaErrorUnsupportedPtxVersion (222)`；sm_89 构建全绿批随后落盘。
 - **经验**：驱动 CUDA UMD 版本 < 工具链版本的机器上，任何依赖 PTX JIT
   的"兜底 arch"都不是兜底而是全灭；`CUDAARCHS` 列表里最后一个

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Recompute DPA v1/v2 kernel statistics from archived JSONL (Python 3.10+)."""
+"""Recompute DPA v1/v2 kernel statistics from archived JSONL/JSONL.gz (Python 3.10+)."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -11,8 +12,19 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 
+def open_text(path):
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8")
+    return path.open(encoding="utf-8")
+
+
+def payload_bytes(path):
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.suffix == ".gz" else data
+
+
 def load_records(path):
-    with path.open(encoding="utf-8") as stream:
+    with open_text(path) as stream:
         for line_no, line in enumerate(stream, 1):
             try:
                 yield json.loads(line)
@@ -281,7 +293,7 @@ def summarize(records):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("raw", type=Path, help="archived DPA v1/v2 JSONL")
+    parser.add_argument("raw", type=Path, help="archived DPA v1/v2 JSONL or JSONL.gz")
     parser.add_argument(
         "--output",
         type=Path,
@@ -290,7 +302,7 @@ def main():
     args = parser.parse_args()
     try:
         summary = summarize(load_records(args.raw))
-        summary["source_sha256"] = hashlib.sha256(args.raw.read_bytes()).hexdigest()
+        summary["source_sha256"] = hashlib.sha256(payload_bytes(args.raw)).hexdigest()
         payload = json.dumps(summary, indent=2, allow_nan=False) + "\n"
         if args.output:
             with args.output.open("x", encoding="utf-8") as stream:
