@@ -24,6 +24,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -813,6 +814,91 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMatchesScalarThroughCAbi) {
 
     // 逐位等价：argmax token 必须严格一致（DEV-10 oracle 口径；
     // argmax 边界分歧按规格须保留现场提交审阅，不放宽容差）
+    EXPECT_EQ(batched, scalar);
+}
+
+// 混合 prefill+decode step：decode 行夹在 prefill 两侧（槽位 0/2），
+// 通过校验的 decode-only 行数 B=2 仍命中批量路径。该用例锁定预扫描与
+// 主循环的 input_tokens/block_tables 扁平偏移一致，并覆盖 d_batch_slots
+// 把压缩行映回非连续原槽的语义；输出与显式关闭批量的逐序列路径逐位一致。
+TEST_F(FfiPagedDispatchTest, BatchDecodeMixedPrefillStepMatchesScalar) {
+    EnvGuard bd("TLLM_BATCH_DECODE"), paged("TLLM_PAGED_ATTENTION");
+
+    constexpr int kDecodePromptLen = 48;
+    constexpr int kNewPromptLen = 32;
+    // 三条活跃序列共享同一物理块池，块 id 必须全程互不相同。
+    const int decode_blocks[2][4] = {{3, 17, 9, 31}, {6, 28, 14, 30}};
+    const int new_prefill_blocks[2] = {11, 25};
+
+    auto run = [&]() {
+        auto h = loadPaged(model_path_.c_str());
+        EXPECT_NE(h, nullptr);
+
+        // 先让 seq 0/1 各自完成 48 token prefill；混合 step 中它们进入
+        // 第一个 decode（visible 49，需要第 4 块）。
+        for (int s = 0; s < 2; ++s) {
+            EXPECT_EQ(tinyllm_allocate_sequence(h.get(), s, 96), 0);
+            std::vector<int> prompt(kDecodePromptLen), pos(kDecodePromptLen);
+            for (int i = 0; i < kDecodePromptLen; ++i) {
+                prompt[i] = (i * 7 + s) % kVocab;
+                pos[i] = i;
+            }
+            int           seq_ids[] = {s}, lens[] = {kDecodePromptLen}, next = -1;
+            unsigned char pre[] = {1};
+            int           nb = 3;
+            EXPECT_EQ(tinyllm_step(h.get(), seq_ids, prompt.data(), pos.data(), lens,
+                                   decode_blocks[s], &nb, pre, 1, &next, nullptr, 0,
+                                   seq_status),
+                      0);
+            EXPECT_EQ(seq_status[0], TLLM_SEQ_OK) << "setup prefill seq " << s;
+        }
+        EXPECT_EQ(tinyllm_allocate_sequence(h.get(), 2, 96), 0);
+
+        // 混合 step 行序：decode(seq0) / prefill(seq2) / decode(seq1)。
+        // input_tokens 与 block_tables 都按该行序扁平化；prefill 行夹在中间，
+        // decode 行压缩后必须映回槽位 0/2 而不是误写成 0/1。
+        std::vector<int> input;
+        input.push_back(kFeedToken);
+        std::vector<int> new_prompt(kNewPromptLen), new_pos(kNewPromptLen);
+        for (int i = 0; i < kNewPromptLen; ++i) {
+            new_prompt[i] = (i * 5 + 11) % kVocab;
+            new_pos[i] = i;
+        }
+        input.insert(input.end(), new_prompt.begin(), new_prompt.end());
+        input.push_back(kFeedToken + 1);
+
+        std::vector<int> pos(input.size(), 0);
+        pos[0] = kDecodePromptLen;
+        for (int i = 0; i < kNewPromptLen; ++i)
+            pos[1 + i] = i;
+        pos[1 + kNewPromptLen] = kDecodePromptLen;
+
+        std::vector<int> flat_blocks;
+        flat_blocks.insert(flat_blocks.end(), decode_blocks[0], decode_blocks[0] + 4);
+        flat_blocks.insert(flat_blocks.end(), new_prefill_blocks, new_prefill_blocks + 2);
+        flat_blocks.insert(flat_blocks.end(), decode_blocks[1], decode_blocks[1] + 4);
+
+        int           seq_ids[] = {0, 2, 1};
+        int           lens[] = {1, kNewPromptLen, 1};
+        int           nbs[] = {4, 2, 4};
+        unsigned char is_prefill[] = {0, 1, 0};
+        int           next[] = {-1, -1, -1};
+        EXPECT_EQ(tinyllm_step(h.get(), seq_ids, input.data(), pos.data(), lens,
+                               flat_blocks.data(), nbs, is_prefill, 3, next, nullptr, 0,
+                               seq_status),
+                  0);
+        for (int s = 0; s < 3; ++s)
+            EXPECT_EQ(seq_status[s], TLLM_SEQ_OK) << "mixed step slot " << s;
+
+        for (int seq_id = 0; seq_id < 3; ++seq_id)
+            EXPECT_EQ(tinyllm_free_sequence(h.get(), seq_id), 0);
+        return std::array<int, 3>{next[0], next[1], next[2]};
+    };
+
+    bd.set("0");
+    const auto scalar = run();
+    bd.set("1");
+    const auto batched = run();
     EXPECT_EQ(batched, scalar);
 }
 

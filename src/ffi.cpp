@@ -143,7 +143,7 @@ struct TinyLlmHandleImpl {
     int g_len_host = 0;
     int g_pos_host = 0;
 
-    // ── DEV-12 decode 行批量前向（TLLM_BATCH_DECODE=1，opt-in）──
+    // ── DEV-12/14 decode 行批量前向（TLLM_BATCH_DECODE 默认启用，=0 回滚）──
     // 行数集合为 kernel 模板实例 {2,4,8}；B=2 的进入条件由 DEV-14 批量
     // graph 保证（批量 graph 一次重放 < 两次 scalar graph 重放）。
     tiny_llm::DeviceBuffer<int>  d_batch_token_in;     // [8]
@@ -226,7 +226,7 @@ tiny_llm::Result<void> runFfiPagedDecode(TinyLlmHandleImpl                *h,
     return tiny_llm::Result<void>::ok();
 }
 
-// ── DEV-12 decode 行批量前向（策略 1 纯 decode、logprobs_k==0、B∈{4,8}）──
+// ── DEV-12/14 decode 行批量前向（策略 1 decode-only 行、logprobs_k==0、B∈{2,4,8}）──
 // 行压缩在 tinyllm_step 预扫描完成；本函数负责 metadata 上传、B 行 embed、
 // 逐层 forwardPagedBatch、末层 hidden 映回原槽。kernel/device 级失败为
 // 调用级失败：返回 err 时本批所有行记失败（与 ABI v3 单调用语义一致）。
@@ -842,10 +842,11 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
     }
 
     // ── DEV-12/14：decode 行批量前向（TLLM_BATCH_DECODE 默认启用，=0 关闭）──
-    // 预扫描与主循环同一套 ABI 语义：收集策略 1 纯 decode、logprobs_k==0、
-    // 校验通过的行；行数恰为 {2,4,8} 时整体走批量前向（graphs 开启时经
-    // per-B graph 分桶，关闭时 eager），否则全部行回落既有逐序列路径，
-    // 行为与开关关闭完全一致。DEV-13 实测：B=2 仅当以批量 graph 形式执行
+    // 预扫描与主循环同一套 ABI 语义：收集策略 1 decode-only、logprobs_k==0、
+    // 校验通过的行；这些行数恰为 {2,4,8} 时它们整体走批量前向（graphs 开启时经
+    // per-B graph 分桶，关闭时 eager），否则这些 decode 行回落既有逐序列路径，
+    // 行为与开关关闭完全一致。prefill/策略 2 行本就不参与行批量。
+    // DEV-13 实测：B=2 仅当以批量 graph 形式执行
     // 才优于逐序列 graph 重放（eager 批量在 c2 回退 ~11%），故 B=2 依赖
     // DEV-14 的 graph 分桶而非 eager。
     std::vector<char> batch_handled(static_cast<size_t>(num_sequences), 0);

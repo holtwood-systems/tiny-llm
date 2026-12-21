@@ -51,12 +51,18 @@ DEV-10 设计包要求把策略 1 纯 decode 行的层主体 GEMM 从逐序列�
   step ×12 步、不同 prompt 长度（位置/块表/跨块尾部不同）、乱序物理块
   id，TLLM_BATCH_DECODE on/off 输出逐位一致（debug 日志确认批量路径
   实际执行 ok=1）。
+- `BatchDecodeMixedPrefillStepMatchesScalar`：decode(seq0) / prefill(seq2) /
+  decode(seq1) 混合 step 中，通过校验的 decode-only 行数 B=2 实际命中批量
+  路径；input_tokens/block_tables 扁平偏移与非连续槽位 0/2 映回正确，
+  输出与显式关闭批量逐位一致（debug 日志确认 `batched 2 decode rows, ok=1`）。
 - `BatchDecodeFallsBackForUnsupportedCounts`：B=3 回落逐序列，全行
   seq_status=OK。
 - 全套 `*Paged*/*Ffi*/*W8A16*`：61 passed；memcheck 0 errors、
   racecheck 0 hazards（新路径实跑）。
-- 待补：真实模型双 GQA 几何 golden、混合 prefill+decode step、
-  KV 资源守恒专项——按 DEV-12 规格留差分清单下轮补齐。
+- 2026-12-22 混合 step 补测后：`FfiPagedDispatchTest` 14/14；全量
+  `ctest` 286/286 通过（11 个真实模型门控因未配置模型路径跳过）。
+- 待补：真实模型双 GQA 几何 golden、KV 资源守恒专项——按 DEV-12
+  规格留差分清单下轮补齐。
 
 ## 备选方案
 
