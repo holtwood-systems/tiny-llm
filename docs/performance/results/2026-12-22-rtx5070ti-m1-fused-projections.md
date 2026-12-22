@@ -58,7 +58,7 @@ arch 门控断言，无跳过）。单次非配对测量曾出现 1.924ms 读数
 
 RTX 4090（sm_89）时代已做过 M=1 融合 prototype：bitwise 同样可保持，但
 **冷权重组合链收益不稳定且可低于 1.0**，因此当时明确不启用（见
-[2026-11-29-fused-shared-input-smallm 笔记](../../../.agents/notes/implemented/feature/2026-11-29-fused-shared-input-smallm.md)）。
+`2026-11-29-fused-shared-input-smallm` 笔记（`.agents/notes/implemented/feature/`））。
 sm_120 上同机制链上 1.345x 且端到端稳定——**跨代结论反转**，与 trifuse
 gated_mlp 的 4090/5070Ti 反转同型。无条件启用会使 sm_89 已验证行为面临
 退化风险，故 `case 1` 内查询 compute capability，仅 `major == 12` 启用，
