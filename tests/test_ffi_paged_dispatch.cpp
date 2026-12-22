@@ -847,8 +847,7 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMixedPrefillStepMatchesScalar) {
             unsigned char pre[] = {1};
             int           nb = 3;
             EXPECT_EQ(tinyllm_step(h.get(), seq_ids, prompt.data(), pos.data(), lens,
-                                   decode_blocks[s], &nb, pre, 1, &next, nullptr, 0,
-                                   seq_status),
+                                   decode_blocks[s], &nb, pre, 1, &next, nullptr, 0, seq_status),
                       0);
             EXPECT_EQ(seq_status[0], TLLM_SEQ_OK) << "setup prefill seq " << s;
         }
@@ -883,9 +882,8 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMixedPrefillStepMatchesScalar) {
         int           nbs[] = {4, 2, 4};
         unsigned char is_prefill[] = {0, 1, 0};
         int           next[] = {-1, -1, -1};
-        EXPECT_EQ(tinyllm_step(h.get(), seq_ids, input.data(), pos.data(), lens,
-                               flat_blocks.data(), nbs, is_prefill, 3, next, nullptr, 0,
-                               seq_status),
+        EXPECT_EQ(tinyllm_step(h.get(), seq_ids, input.data(), pos.data(), lens, flat_blocks.data(),
+                               nbs, is_prefill, 3, next, nullptr, 0, seq_status),
                   0);
         for (int s = 0; s < 3; ++s)
             EXPECT_EQ(seq_status[s], TLLM_SEQ_OK) << "mixed step slot " << s;
