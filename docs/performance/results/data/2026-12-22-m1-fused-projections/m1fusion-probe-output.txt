@@ -1,0 +1,11 @@
+verify,qkv_fused_vs_unfused,bad_bits,0,of,896
+verify,gateup_fused_vs_unfused,bad_bits,0,of,4864
+round,0,unfused5,0.5015,fused2,0.3688,ratio,1.360
+round,1,unfused5,0.5065,fused2,0.3795,ratio,1.335
+round,2,unfused5,0.5025,fused2,0.3692,ratio,1.361
+round,3,unfused5,0.5022,fused2,0.3799,ratio,1.322
+round,4,unfused5,0.5027,fused2,0.3694,ratio,1.361
+round,5,unfused5,0.5023,fused2,0.3738,ratio,1.344
+round,6,unfused5,0.5089,fused2,0.3695,ratio,1.377
+round,7,unfused5,0.5032,fused2,0.3753,ratio,1.341
+median,unfused5_kernels_per_layer,0.5027,fused2_kernels_per_layer,0.3738,ratio,1.345

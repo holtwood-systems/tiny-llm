@@ -1,0 +1,16 @@
+verify,splitk2,down,bad_bits,2,of,896,max_abs_diff,0.000015
+verify,splitk4,down,bad_bits,0,of,896,max_abs_diff,0.000000
+verify,splitk2,qkv_fused,bad_bits,2,of,1152,max_abs_diff,0.000244
+verify,splitk4,gateup_fused,bad_bits,14,of,9728,max_abs_diff,0.000244
+median,chain,v6_prod,qkv_fused,M=1,chain_ms,0.0457,per_kernel_us,1.905,min_ms,0.0454
+median,chain,splitk2,qkv_fused,M=1,chain_ms,0.0538,per_kernel_us,2.242,min_ms,0.0492
+median,chain,splitk4,qkv_fused,M=1,chain_ms,0.0534,per_kernel_us,2.224,min_ms,0.0533
+median,chain,v6_prod,oproj,M=1,chain_ms,0.0457,per_kernel_us,1.903,min_ms,0.0454
+median,chain,splitk2,oproj,M=1,chain_ms,0.0449,per_kernel_us,1.869,min_ms,0.0448
+median,chain,splitk4,oproj,M=1,chain_ms,0.0493,per_kernel_us,2.056,min_ms,0.0489
+median,chain,v6_prod,down,M=1,chain_ms,0.2227,per_kernel_us,9.281,min_ms,0.2220
+median,chain,splitk2,down,M=1,chain_ms,0.1774,per_kernel_us,7.391,min_ms,0.1773
+median,chain,splitk4,down,M=1,chain_ms,0.1887,per_kernel_us,7.862,min_ms,0.1882
+median,chain,v6_prod,gateup_fused,M=1,chain_ms,0.2886,per_kernel_us,12.026,min_ms,0.2878
+median,chain,splitk2,gateup_fused,M=1,chain_ms,0.2917,per_kernel_us,12.155,min_ms,0.2858
+median,chain,splitk4,gateup_fused,M=1,chain_ms,0.3198,per_kernel_us,13.326,min_ms,0.3153

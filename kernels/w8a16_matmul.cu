@@ -689,6 +689,37 @@ static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, 
     }
 
     switch (M) {
+    case 1: {
+        // M=1 单流 decode：融合 kernel 与逐投影 m1 入口逐位等价（同 lane-k 子集、
+        // 同归约顺序、同树归约），收益来自 kernel 合并后的并行度（qkv 融合
+        // total_n=1152 对比 k/v 单投影仅 128 warps）与 launch 边界减少。
+        // arch 门控：RTX 4090（sm_89）上 M=1 融合的冷权重链收益不稳定且可低于
+        // 1.0（见 2026-11-29-fused-shared-input-smallm 笔记），而 RTX 5070 Ti
+        // （sm_120）链上配对 1.38x 稳定——跨代结论反转，仅对 cc 12.x 启用，
+        // 其余架构保持逐投影回退。证据：
+        // docs/performance/results/2026-12-22-rtx5070ti-m1-fused-projections.md
+        static const int cc_major = [] {
+            int device = 0;
+            int major = 0;
+            if (cudaGetDevice(&device) == cudaSuccess &&
+                cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                    cudaSuccess) {
+                return major;
+            }
+            return 0;
+        }();
+        if (cc_major != 12) {
+            return false;
+        }
+        if (layout_permuted) {
+            w8a16_matmul_smallm_fused_permuted_kernel<1, COUNT>
+                <<<grid, block, 0, stream>>>(input, operands, total_n, K, group_size);
+        } else {
+            w8a16_matmul_smallm_fused_transposed_kernel<1, COUNT>
+                <<<grid, block, 0, stream>>>(input, operands, total_n, K, group_size);
+        }
+        return true;
+    }
     case 2:
         if (layout_permuted) {
             w8a16_matmul_smallm_fused_permuted_kernel<2, COUNT>

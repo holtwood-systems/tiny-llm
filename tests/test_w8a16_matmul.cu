@@ -714,6 +714,18 @@ TEST_F(W8A16MatMulTest, SmallMNonTemplateMValuesFallBack) {
 }
 
 static void expectFusedSharedInputBitwise(int M) {
+    // M=1 融合仅对 cc 12.x 启用（sm_89 证据不稳定/可退化，见
+    // 2026-11-29-fused-shared-input-smallm 与
+    // 2026-12-22-m1-fused-projections 笔记）；其他架构跳过本用例，
+    // 门控行为由 FusedSharedInputM1ArchGate 单独断言。
+    if (M == 1) {
+        int device = 0, major = 0;
+        cudaGetDevice(&device);
+        cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device);
+        if (major != 12) {
+            GTEST_SKIP() << "M=1 fused projection is gated to cc 12.x";
+        }
+    }
     constexpr int K = 896;
     constexpr int group_size = 128;
     constexpr int n0 = 896;
@@ -800,6 +812,7 @@ static void expectFusedSharedInputBitwise(int M) {
 }
 
 TEST_F(W8A16MatMulTest, FusedSharedInputSmallMIsBitwiseIdentical) {
+    expectFusedSharedInputBitwise(1);
     expectFusedSharedInputBitwise(2);
     expectFusedSharedInputBitwise(4);
     expectFusedSharedInputBitwise(8);
@@ -812,6 +825,24 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsUnsupportedM) {
     EXPECT_FALSE(w8a16_matmul2_same_input_transposed(input.data(), weight.data(), scales.data(),
                                                      out.data(), N, weight.data(), scales.data(),
                                                      out.data(), N, 3, K, group_size));
+}
+
+TEST_F(W8A16MatMulTest, FusedSharedInputM1ArchGate) {
+    // M=1 融合是 arch 门控特性：cc 12.x 启用，其余架构拒绝并回退逐投影。
+    constexpr int        K = 128, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(K), scales(N), out(N);
+    DeviceBuffer<int8_t> weight(N * K);
+    int                  device = 0, major = 0;
+    cudaGetDevice(&device);
+    cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device);
+    const bool accepted = w8a16_matmul2_same_input_transposed(
+        input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, 1, K, group_size);
+    if (major == 12) {
+        EXPECT_TRUE(accepted);
+    } else {
+        EXPECT_FALSE(accepted);
+    }
 }
 
 TEST_F(W8A16MatMulTest, SmallMZeroAndExtremeInputs) {
