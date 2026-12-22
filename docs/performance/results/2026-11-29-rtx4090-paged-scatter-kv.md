@@ -53,4 +53,5 @@
 
 - `data/2026-11-29-paged-scatter-kv/bench_paged_scatter_ab.cu`
 - `data/2026-11-29-paged-scatter-kv/paged-scatter-ab.txt`
-- `data/2026-11-29-paged-scatter-kv/ctest-after.log`
+- `data/2026-11-29-paged-scatter-kv/ctest-after.log`（**未归档**：归档时被 `.gitignore`
+  `*.log` 规则吞掉，原始日志已不可恢复；上文 ctest 汇总是唯一记录）

@@ -3,6 +3,13 @@
 ncu 在本机因 `ERR_NVGPUCTRPERM`（宿主 profiling 权限）不可用，但
 compute-sanitizer 可用——本目录是仓库首份 sanitizer 证据。
 
+> **证据缺口披露（2026-12-22 审计发现）**：本文引用的四份原始日志
+> （`sanitizer-memcheck.log`、`sanitizer-racecheck.log`、`racecheck-after-fix.log`、
+> `memcheck-after-fix.log`）**未归档入库**——归档时根 `.gitignore` 的 `*.log`
+> 规则吞掉了它们且当时无例外，现已不可恢复。本文的汇总数字（42/42、0 hazards、
+> 0 errors）是这些结果的唯一记录，证据强度低于可复核的原始日志；
+> 竞态修复本身有 SASS 定位与代码 diff 佐证（见文末笔记链接）。
+
 ## 环境
 
 - GPU：RTX 4090，驱动 550.107.02；CUDA 12.8 toolkit 构建（`-arch=native`→sm_89）

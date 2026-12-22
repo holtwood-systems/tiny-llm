@@ -70,6 +70,7 @@ TPOT 测量；若机械按 24 层折算约 18.1 µs/token，也只是该孤立 k
 - `data/2026-11-29-add-rmsnorm/bench_add_rmsnorm_graph.cu`
 - `data/2026-11-29-add-rmsnorm/add-rmsnorm-graph.txt`
 - `data/2026-11-29-add-rmsnorm/add-rmsnorm-ab.txt`
-- `data/2026-11-29-add-rmsnorm/ctest-before.log`
-- `data/2026-11-29-add-rmsnorm/ctest-after.log`
+- `data/2026-11-29-add-rmsnorm/ctest-before.log`（**未归档**：归档时被根 `.gitignore`
+  的 `*.log` 规则吞掉且例外未覆盖子目录，原始日志已不可恢复；上文 ctest 汇总是唯一记录）
+- `data/2026-11-29-add-rmsnorm/ctest-after.log`（同上，未归档）
 - `data/2026-11-29-add-rmsnorm/kernel-bench-before.csv`
