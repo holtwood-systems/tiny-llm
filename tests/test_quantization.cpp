@@ -173,7 +173,9 @@ class GGUFRealModelTest : public ::testing::Test {
     void SetUp() override {
         const char *path = std::getenv("TLLM_GGUF_TEST_MODEL");
         if (path == nullptr) {
-            GTEST_SKIP() << "set TLLM_GGUF_TEST_MODEL to a GGUF file to enable";
+            GTEST_SKIP() << "set TLLM_GGUF_TEST_MODEL to the Qwen2.5-0.5B-Instruct Q4_K_M GGUF "
+                            "to enable; expectations are calibrated to the Q4_K_M type mixture "
+                            "(other variants such as q8_0 fail by design)";
         }
         path_ = path;
         parser_ = std::make_unique<GGUFParser>(path_);
