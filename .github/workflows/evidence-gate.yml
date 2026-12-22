@@ -1,0 +1,20 @@
+name: Evidence Gate
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gitignore-pre-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Evidence gitignore pre-gate
+        run: bash scripts/check-evidence-ignored.sh

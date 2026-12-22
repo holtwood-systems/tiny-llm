@@ -65,6 +65,7 @@ Thumbs.db
 # Logs
 *.log
 !docs/performance/results/**/*.log
+!docs/performance/results/**/*.out
 
 # Temporary files
 *.tmp
