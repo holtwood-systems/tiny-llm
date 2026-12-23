@@ -71,8 +71,9 @@ __global__ void apply_rope_inplace_kernel(half *q, half *k, const float *cos, co
         float x1 = __half2float(q[q_offset + d]);
         float x2 = __half2float(q[q_offset + d + half_d]);
 
-        q[q_offset + d] = __float2half(x1 * cos_val - x2 * sin_val);
-        q[q_offset + d + half_d] = __float2half(x1 * sin_val + x2 * cos_val);
+        q[q_offset + d] = __float2half(detail::rope_rotate_first(x1, x2, cos_val, sin_val));
+        q[q_offset + d + half_d] =
+            __float2half(detail::rope_rotate_second(x1, x2, cos_val, sin_val));
         return;
     }
 
@@ -94,8 +95,9 @@ __global__ void apply_rope_inplace_kernel(half *q, half *k, const float *cos, co
         float x1 = __half2float(k[k_offset + d]);
         float x2 = __half2float(k[k_offset + d + half_d]);
 
-        k[k_offset + d] = __float2half(x1 * cos_val - x2 * sin_val);
-        k[k_offset + d + half_d] = __float2half(x1 * sin_val + x2 * cos_val);
+        k[k_offset + d] = __float2half(detail::rope_rotate_first(x1, x2, cos_val, sin_val));
+        k[k_offset + d + half_d] =
+            __float2half(detail::rope_rotate_second(x1, x2, cos_val, sin_val));
     }
 }
 

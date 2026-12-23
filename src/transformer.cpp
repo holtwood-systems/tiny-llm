@@ -2,6 +2,7 @@
 #include "attention.cuh"
 #include "elementwise.cuh"
 #include "paged_kv.cuh"
+#include "qkv_epilogue.cuh"
 #include "rmsnorm.cuh"
 #include "rope.cuh"
 #include "tiny_llm/cuda_utils.h"
@@ -486,17 +487,31 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
                                        weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
                                        weights_.wv.group_size, stream);
     }
-    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
-    // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
-    kernels::apply_rope_inplace_per_token_positions(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin,
-                                                    batch, d_rope_positions, config_.num_heads,
-                                                    config_.num_kv_heads, config_.head_dim, stream);
+    // Batch decode 的 epilogue 融合要求全量 Qwen2 attention bias 且块表行连续；
+    // 否则保留 bias -> RoPE -> scatter 的原串行链（含逐行回退）。
+    const bool use_fused_epilogue = weights_.wq_bias != nullptr && weights_.wk_bias != nullptr &&
+                                    weights_.wv_bias != nullptr && contiguous_block_tables &&
+                                    (config_.head_dim % 2) == 0;
+    if (use_fused_epilogue) {
+        kernels::qkv_bias_rope_scatter_batch(
+            ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
+            weights_.wv_bias, rope_cos, rope_sin, batch, d_rope_positions, k_pool_layer,
+            v_pool_layer, kv0.block_table, kv0.max_num_blocks, config_.num_heads,
+            config_.num_kv_heads, config_.head_dim, kv0.block_size, kv0.max_num_blocks, stream);
+    } else {
+        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
+        // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
+        kernels::apply_rope_inplace_per_token_positions(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin,
+                                                        batch, d_rope_positions, config_.num_heads,
+                                                        config_.num_kv_heads, config_.head_dim,
+                                                        stream);
 
-    if (contiguous_block_tables) {
-        kernels::paged_scatter_blocks_kv_batch_dev(
-            ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer, kv0.block_table, batch,
-            kv0.max_num_blocks, d_rope_positions, kv0.block_size, kv_dim, kv0.max_num_blocks,
-            stream);
+        if (contiguous_block_tables) {
+            kernels::paged_scatter_blocks_kv_batch_dev(
+                ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer, kv0.block_table, batch,
+                kv0.max_num_blocks, d_rope_positions, kv0.block_size, kv_dim, kv0.max_num_blocks,
+                stream);
+        }
     }
 
     const bool use_batch_attention = use_direct && use_split && contiguous_block_tables &&
@@ -706,31 +721,45 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
                                        hidden_dim, weights_.wv.group_size, stream);
     }
 
-    // Qwen2 系 attention bias（RoPE 之前加）
-    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
-                 kv_dim, stream);
-
-    // RoPE（起始位置由 device int 提供；decode 为绝对位置，prefill 为 0）
-    kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens, rope_pos,
-                                num_heads, num_kv_heads, head_dim, stream);
-
     // 本层 pool 偏移：layer_idx_ * max_num_blocks * block_size * kv_dim
     const size_t layer_stride = static_cast<size_t>(kv.max_num_blocks) *
                                 static_cast<size_t>(kv.block_size) * static_cast<size_t>(kv_dim);
     half *k_pool_layer = kv.k_pool + layer_idx_ * layer_stride;
     half *v_pool_layer = kv.v_pool + layer_idx_ * layer_stride;
 
-    // 把本步 K/V scatter 进 pool（允许一次额外显存往返，先正确后优化）。
-    // position_dev 非空（decode graph 可重放路径）时位置从 device int 读取；
-    // host 标量路径保留给 prefill 与非 graph 调用方。
-    if (kv.position_dev != nullptr) {
-        kernels::paged_scatter_blocks_kv_dev(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
-                                             kv.block_table, num_tokens, kv.position_dev,
-                                             kv.block_size, kv_dim, kv.max_num_blocks, stream);
+    // Qwen2 全量 attention bias + device scatter/decode 长度齐全时，decode epilogue 用
+    // 单 kernel 完成 bias/RoPE/scatter；缺任一 bias、prefill 或走 host 标量位置时保留
+    // 原串行链（prefill attention 仍直接消费连续 k/v scratch）。
+    const bool use_fused_epilogue = weights_.wq_bias != nullptr && weights_.wk_bias != nullptr &&
+                                    weights_.wv_bias != nullptr && rope_pos != nullptr &&
+                                    kv.position_dev != nullptr && kv.decode_len != nullptr &&
+                                    num_tokens == 1 && (head_dim % 2) == 0;
+    if (use_fused_epilogue) {
+        kernels::qkv_bias_rope_scatter(ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias,
+                                       ws_->v_buf, weights_.wv_bias, rope_cos, rope_sin, num_tokens,
+                                       rope_pos, kv.position_dev, k_pool_layer, v_pool_layer,
+                                       kv.block_table, num_heads, num_kv_heads, head_dim,
+                                       kv.block_size, kv.max_num_blocks, stream);
     } else {
-        kernels::paged_scatter_blocks_kv(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
-                                         kv.block_table, num_tokens, kv.position, kv.block_size,
-                                         kv_dim, kv.max_num_blocks, stream);
+        // Qwen2 系 attention bias（RoPE 之前加）
+        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
+                     num_heads * head_dim, kv_dim, stream);
+
+        // RoPE（起始位置由 device int 提供；decode 为绝对位置，prefill 为 0）
+        kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens,
+                                    rope_pos, num_heads, num_kv_heads, head_dim, stream);
+
+        // 把本步 K/V scatter 进 pool。position_dev 非空（decode graph 可重放路径）时
+        // 位置从 device int 读取；host 标量路径保留给 prefill 与非 graph 调用方。
+        if (kv.position_dev != nullptr) {
+            kernels::paged_scatter_blocks_kv_dev(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
+                                                 kv.block_table, num_tokens, kv.position_dev,
+                                                 kv.block_size, kv_dim, kv.max_num_blocks, stream);
+        } else {
+            kernels::paged_scatter_blocks_kv(ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer,
+                                             kv.block_table, num_tokens, kv.position, kv.block_size,
+                                             kv_dim, kv.max_num_blocks, stream);
+        }
     }
 
     // 可见长度：prefill = num_tokens；decode（num_tokens==1 && decode_len）=

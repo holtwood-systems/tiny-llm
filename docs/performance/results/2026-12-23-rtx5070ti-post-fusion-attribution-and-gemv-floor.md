@@ -6,6 +6,11 @@
 > 唯一杠杆是减少 kernel 数量；(3) epilogue（bias+rope+scatter）融合探针：
 > graph 口径段加速 2.3x 但端到端上限仅 ~2%，且 bitwise 在探针层面未闭合，
 > 暂作 proposed 不实施。**单模型单硬件快照，不构成跨硬件结论。**
+>
+> **后续更新（同日）**：bitwise 阻塞项已定位为探针参考链索引 bug 与隐式 FFMA
+> contraction 两层问题；显式化 RoPE 舍入顺序后契约闭合，epilogue 融合已生产落地。
+> 当时“暂缓实施”的判断只代表 bitwise 未闭合前的证据状态；落地证据见
+> [2026-12-23-rtx5070ti-qkv-epilogue-fusion](2026-12-23-rtx5070ti-qkv-epilogue-fusion.md)。
 
 ## 1. 环境与 provenance
 

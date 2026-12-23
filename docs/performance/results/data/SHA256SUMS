@@ -5,3 +5,11 @@
 713ab5b41ab2c61b248b0a1925759d566af9b3ad8d0bc9dfa2da86ebc695d446  2026-11-30-splitkv-krow-vector/krow_gate_sm120_gated_bs16.jsonl.gz
 d61bb6306d67bdbb88f439d4da809d3ecf124c761ba99739bbe3982af5a295ad  2026-11-30-splitkv-krow-vector/krow_gate_sm120_final_bs16.jsonl.gz
 fa72207785e91c15e5c02013e53363532855b15f0fdb6a80f23b27afdf1ef54c  2026-11-05-gpu-gate-sm52-failed.log.gz
+2f188fa5ac055f3cd2b13507c0f86fcf76e3deb7ec7a76b78f93d8ea7235e348  2026-12-23-qkv-epilogue-fusion/attrib_base_r0.csv.gz
+b1b85a0cb9e13ada53b54f48cdc557ba511ae4a0e975104d3480673c0e8ad5cb  2026-12-23-qkv-epilogue-fusion/attrib_base_r1.csv.gz
+aa79207ade663fde6456ac6ad20d5dbad1e29422c7329d02ca60efb2e31984d9  2026-12-23-qkv-epilogue-fusion/attrib_base_r2.csv.gz
+a8e3f13396c65def88a910b3b22951c897b914f543d2022fbe43d19934882f99  2026-12-23-qkv-epilogue-fusion/attrib_base_r3.csv.gz
+48a6d94af24092ea88be3867656e78c5ff33e0fa4a16b057855e33dfcdba1d95  2026-12-23-qkv-epilogue-fusion/attrib_fused_r0.csv.gz
+04dd469d438ee85ff65508242c231dcc74467349d17284a3e8b4d84250185467  2026-12-23-qkv-epilogue-fusion/attrib_fused_r1.csv.gz
+1b29b3dd9386b72df12639e1c7151f309c9a42d1bcc5a56653b5eb803970f707  2026-12-23-qkv-epilogue-fusion/attrib_fused_r2.csv.gz
+21a315d5b53f408fbc635e1e207c2d8118e01b31e0f840a2d81618efb8928d2c  2026-12-23-qkv-epilogue-fusion/attrib_fused_r3.csv.gz

@@ -1,0 +1,16 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = QkvEpilogueTest.*
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from QkvEpilogueTest
+[ RUN      ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise (244 ms)
+[ RUN      ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise (5 ms)
+[----------] 2 tests from QkvEpilogueTest (249 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (250 ms total)
+[  PASSED  ] 2 tests.
+========= ERROR SUMMARY: 0 errors
+rc=0

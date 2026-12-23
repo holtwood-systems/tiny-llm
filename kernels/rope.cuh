@@ -35,6 +35,26 @@ namespace kernels {
 //   k(s, kh, d) = ((s * Hkv + kh) * D + d)
 // ============================================================================
 
+#ifdef __CUDACC__
+namespace detail {
+
+// RoPE 对角线的显式浮点 contraction 契约。sm120 上既有 kernel 由 nvcc 生成的
+// 顺序等价于下面两条；显式化是为了让独立 rope kernel 与 QKV epilogue 融合 kernel
+// 在所有编译上下文中使用同一舍入顺序，支撑 fused-vs-chain 的 bitwise 门禁。
+// 不要用普通乘加表达式替换：编译器可能按上下文选择另一种 FFMA 合并顺序。
+__device__ __forceinline__ float rope_rotate_first(float x1, float x2, float cos_val,
+                                                   float sin_val) {
+    return __fmaf_rn(x1, cos_val, -__fmul_rn(x2, sin_val));
+}
+
+__device__ __forceinline__ float rope_rotate_second(float x1, float x2, float cos_val,
+                                                    float sin_val) {
+    return __fmaf_rn(x1, sin_val, __fmul_rn(x2, cos_val));
+}
+
+} // namespace detail
+#endif
+
 // Precompute RoPE cos/sin half cache on device.
 // cos_output: [max_seq_len, head_dim/2], FP32
 // sin_output: [max_seq_len, head_dim/2], FP32

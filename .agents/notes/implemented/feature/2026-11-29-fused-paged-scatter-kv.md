@@ -19,7 +19,7 @@ paged attention 每层把新 K/V 分别用两次 `paged_scatter_blocks` 写入�
 ## Consequences
 
 - **收益**：每层 paged scatter 少一次 launch，并避免重复块表/位置索引计算；非法块表防护语义不变。
-- **代价与已知上限**：新增 K/V 专用入口；仍保留旧单张量 API，kernel 表面增加。收益主要是 kernel 边界减少，不改变 attention 计算或 KV cache 布局。
+- **代价与已知上限**：新增 K/V 专用入口；仍保留旧单张量 API，kernel 表面增加。收益主要是 kernel 边界减少，不改变 attention 计算或 KV cache 布局。FFI paged decode 满足 epilogue 门控时，该 scatter 阶段进一步包含在 [2026-12-23-qkv-epilogue-fusion](2026-12-23-qkv-epilogue-fusion.md) 的单 kernel 内；prefill 与回退路径仍使用本入口。
 
 ## Verification
 

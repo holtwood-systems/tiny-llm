@@ -197,8 +197,9 @@ std::vector<uint8_t> buildGguf(const std::vector<Tensor> &tensors) {
     return b;
 }
 
-// 2 层 qwen2 最小模型：每层 9 个必需 tensor + 全局 2 个。
-// 无 output.weight → lm_head 走 tied token_embd 路径。
+// 2 层 qwen2 最小模型：每层 9 个必需权重 + 3 个 attention bias + 全局 2 个。
+// 无 output.weight → lm_head 走 tied token_embd 路径。bias 必须存在，否则批量/标量
+// paged 差分测试会静默走 epilogue 回退链，覆盖不到生产 Qwen2 的融合路径。
 std::vector<uint8_t> syntheticModelGguf() {
     std::vector<Tensor> ts;
     uint64_t            salt = 1;
@@ -217,6 +218,9 @@ std::vector<uint8_t> syntheticModelGguf() {
         rnd(p + "attn_k.weight", {kHidden, kKvDim}, kHidden * kKvDim);
         rnd(p + "attn_v.weight", {kHidden, kKvDim}, kHidden * kKvDim);
         rnd(p + "attn_output.weight", {kHidden, kHidden}, kHidden * kHidden);
+        rnd(p + "attn_q.bias", {kHidden}, kHidden);
+        rnd(p + "attn_k.bias", {kKvDim}, kKvDim);
+        rnd(p + "attn_v.bias", {kKvDim}, kKvDim);
         ones(p + "ffn_norm.weight", kHidden);
         rnd(p + "ffn_gate.weight", {kHidden, kInter}, kHidden * kInter);
         rnd(p + "ffn_down.weight", {kInter, kHidden}, kInter * kHidden);
