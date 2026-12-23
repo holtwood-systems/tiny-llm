@@ -27,6 +27,7 @@ struct LayerWorkspace {
     half *attn_output = nullptr; // [max_batch, hidden_dim]（O 投影输出，非就地）
     half *attn_buf = nullptr;    // [max_batch, hidden_dim]（注意力输出，O 投影输入）
     half *ffn_gate = nullptr;    // [max_batch, intermediate_dim]
+    half *ffn_gate_perm = nullptr; // [<=8, intermediate_dim] lane-permuted decode scratch
     half *ffn_up = nullptr;      // [max_batch, intermediate_dim]
     half *ffn_output = nullptr;  // [max_batch, hidden_dim]
     // split-KV partial：[num_heads * kAttnMaxSplits * (2 + head_dim)] fp32，布局见

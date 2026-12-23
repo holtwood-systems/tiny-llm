@@ -133,6 +133,26 @@ bool tryFusedGateUpSiluProjection(const TransformerWeights &weights, const half 
         intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
 }
 
+bool isCc12() {
+    static const int cc_major = [] {
+        int device = 0;
+        int major = 0;
+        if (cudaGetDevice(&device) == cudaSuccess &&
+            cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                cudaSuccess) {
+            return major;
+        }
+        return 0;
+    }();
+    return cc_major == 12;
+}
+
+bool isSupportedLaneInputSmallM(int rows) {
+    // 生产实测 M=1/2 的 pack+GEMV 净收益为负；只有 M=4/8 的 input 向量读取
+    // 收益足以覆盖 pack 成本（见 down-input lane-permutation 证据报告）。
+    return rows == 4 || rows == 8;
+}
+
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
                   int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
@@ -170,6 +190,10 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         CUDA_CHECK(cudaMalloc(&attn_output, hidden_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&attn_buf, hidden_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&ffn_gate, ffn_size * sizeof(half)));
+        // lane-permuted input 只服务 small-M decode fast path（M<=8），不给 prefill
+        // 全序列复制一份大 scratch。
+        CUDA_CHECK(cudaMalloc(&ffn_gate_perm,
+                              static_cast<size_t>(8) * config.intermediate_dim * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&ffn_up, ffn_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&ffn_output, hidden_size * sizeof(half)));
 
@@ -205,6 +229,7 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         cleanup(attn_output);
         cleanup(attn_buf);
         cleanup(ffn_gate);
+        cleanup(ffn_gate_perm);
         cleanup(ffn_up);
         cleanup(ffn_output);
         if (attn_partial) {
@@ -226,6 +251,8 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         cudaMemset(attn_output, 0, hidden_size * sizeof(half));
         cudaMemset(attn_buf, 0, hidden_size * sizeof(half));
         cudaMemset(ffn_gate, 0, ffn_size * sizeof(half));
+        cudaMemset(ffn_gate_perm, 0,
+                   static_cast<size_t>(8) * config.intermediate_dim * sizeof(half));
         cudaMemset(ffn_up, 0, ffn_size * sizeof(half));
         cudaMemset(ffn_output, 0, hidden_size * sizeof(half));
     }
@@ -254,6 +281,7 @@ void LayerWorkspace::free() {
     safe_free(attn_output);
     safe_free(attn_buf);
     safe_free(ffn_gate);
+    safe_free(ffn_gate_perm);
     safe_free(ffn_up);
     safe_free(ffn_output);
     if (attn_partial) {
@@ -929,6 +957,23 @@ void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, i
 
     const int hidden_dim = config_.hidden_dim;
     const int intermediate_dim = config_.intermediate_dim;
+    // small-M batch decode：先把 down input 纯复制为 lane-permuted scratch，再用
+    // bitwise 等价的向量 input residual kernel。原 ffn_gate 标准布局保持不变，
+    // 任一分流不支持时仍可无损回退原 matmul+add 链；pack 成本计入生产路径。
+    const bool laneinput_candidate =
+        isCc12() && isSupportedLaneInputSmallM(num_tokens) && (intermediate_dim % 128) == 0 &&
+        (weights_.w2.group_size % 128) == 0 && weights_.w2.data != nullptr &&
+        weights_.w2.scales != nullptr && weights_.w2.data_t != nullptr &&
+        weights_.w2.scales_t != nullptr;
+    if (laneinput_candidate &&
+        kernels::w8a16_pack_input_lane_permuted(ws_->ffn_gate, ws_->ffn_gate_perm, num_tokens,
+                                                intermediate_dim, stream) &&
+        kernels::w8a16_matmul_laneinput_permuted_residual(
+            ws_->ffn_gate_perm, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
+            weights_.w2.scales_t, hidden_states, num_tokens, hidden_dim, intermediate_dim,
+            weights_.w2.group_size, stream)) {
+        return;
+    }
     if (kernels::w8a16_matmul_permuted_residual(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales,
                                                 weights_.w2.data_t, weights_.w2.scales_t,
                                                 hidden_states, num_tokens, hidden_dim,

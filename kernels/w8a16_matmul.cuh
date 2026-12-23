@@ -76,6 +76,13 @@ void w8a16_matmul_permuted(const half *__restrict__ input,      // [M, K] FP16
                            half *__restrict__ output,           // [M, N] FP16
                            int M, int N, int K, int group_size, cudaStream_t stream = 0);
 
+// 把标准 [M,K] FP16 activation 按 small-M lane 置换布局打包：
+// output[m*K+pos(k)] = input[m*K+k]，pos 与 transpose_int8_permuted 的列内
+// 置换相同。仅支持 K%128==0；返回 false 表示形状/指针不满足、未发射。
+// 这是纯布局复制，不改变任何 half bit。
+bool w8a16_pack_input_lane_permuted(const half *input, half *output, int M, int K,
+                                    cudaStream_t stream = 0);
+
 // FFN down projection 的 residual epilogue 变体：语义等价于
 // w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden, tmp)。
 // GEMV 结果先按原契约 round 到 half，再以 fp32 加到 hidden 并 round 写回；
@@ -89,6 +96,20 @@ bool w8a16_matmul_permuted_residual(const half *__restrict__ input,    // [M, K]
                                     const half *__restrict__ scales_t, // [N, K/group_size] FP16
                                     half *__restrict__ hidden,         // [M, N] FP16 in/out
                                     int M, int N, int K, int group_size, cudaStream_t stream = 0);
+
+// lane-permuted input 变体：input 必须已经由 w8a16_pack_input_lane_permuted
+// 或等价 producer 按 K%128 列内 lane 布局写入。数值语义与
+// w8a16_matmul_permuted_residual 完全相同；差异只是 kernel 用一次 8-byte
+// 向量 load 取得每 lane 在 128-k 组内的 4 个 activation。仅在 cc 12.x 且
+// M∈{4,8} 启用；M=1/2、非 conforming/其他架构返回 false，调用方必须保留标准 input 路径。
+bool w8a16_matmul_laneinput_permuted_residual(
+    const half *__restrict__ input_p,    // [M, K] FP16，lane-permuted
+    const int8_t *__restrict__ weight,   // [K, N] INT8
+    const half *__restrict__ scales,     // [K/group_size, N] FP16
+    const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）
+    const half *__restrict__ scales_t,   // [N, K/group_size] FP16
+    half *__restrict__ hidden,           // [M, N] FP16 in/out
+    int M, int N, int K, int group_size, cudaStream_t stream = 0);
 
 // Reference implementation for testing (slower but correct)
 void w8a16_matmul_reference(const half *input, const int8_t *weight, const half *scales,

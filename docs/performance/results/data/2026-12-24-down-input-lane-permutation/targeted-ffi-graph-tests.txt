@@ -1,0 +1,19 @@
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+    Start  48: FFITest.PagedKVStrategyMatchesContiguous
+1/7 Test  #48: FFITest.PagedKVStrategyMatchesContiguous ...............................   Passed   36.10 sec
+    Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+2/7 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ....   Passed    0.24 sec
+    Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+3/7 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ...............   Passed    0.23 sec
+    Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+4/7 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ................   Passed    0.26 sec
+    Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+5/7 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..................   Passed   18.11 sec
+    Start 298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+6/7 Test #298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise ...   Passed    0.19 sec
+    Start 300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+7/7 Test #300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming ..........   Passed    0.14 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Total Test time (real) =  55.28 sec

@@ -1,0 +1,31 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.LaneInputPermutedResidual*:FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[==========] Running 3 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[2026-12-24 06:07:14.633] [info] [300843] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_300843.gguf
+[2026-12-24 06:07:14.633] [info] [300843] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 06:07:14.633] [info] [300843] GGUF parsing complete. Data offset: 2592
+[2026-12-24 06:07:14.633] [info] [300843] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 06:07:14.633] [info] [300843] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_300843.gguf
+[2026-12-24 06:07:14.633] [info] [300843] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_300843.gguf
+[2026-12-24 06:07:14.633] [info] [300843] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 06:07:14.633] [info] [300843] GGUF parsing complete. Data offset: 2592
+[2026-12-24 06:07:14.633] [info] [300843] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 06:07:14.633] [info] [300843] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 06:07:15.062] [info] [300843] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi (30165 ms)
+[----------] 1 test from FfiPagedDispatchTest (30165 ms total)
+
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise (119 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming (0 ms)
+[----------] 2 tests from W8A16MatMulTest (119 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 2 test suites ran. (30285 ms total)
+[  PASSED  ] 3 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

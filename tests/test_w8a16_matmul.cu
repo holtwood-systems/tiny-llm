@@ -34,6 +34,19 @@ static std::vector<int8_t> permuteWeightT(const std::vector<int8_t> &weight, int
     return out;
 }
 
+// host 端 activation lane 置换（与 transpose_int8_permuted 的列内 pos 相同）：
+// out[m*K+pos(k)] = in[m*K+k]，纯布局复制，供 lane-input bitwise 测试对照。
+static std::vector<half> permuteInputLaneRows(const std::vector<half> &input, int M, int K) {
+    std::vector<half> out(input.size());
+    for (int m = 0; m < M; ++m)
+        for (int k = 0; k < K; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(m) * K + pos] = input[static_cast<size_t>(m) * K + k];
+        }
+    return out;
+}
+
 // #include <rapidcheck.h>
 // NOTE: rapidcheck/gtest is disabled in .cu tests due to GCC 11/12 + nvcc
 // std::function compatibility issues during CI builds.
@@ -1068,7 +1081,8 @@ TEST_F(W8A16MatMulTest, PermutedFastPathBitwiseMatchesScalarDispatch) {
 
 // residual epilogue（生产 down projection 形状）：语义必须与
 // w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden,tmp) 逐位一致。
-static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_size) {
+static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_size,
+                                                 bool lane_input = false) {
     int num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(42 + M);
@@ -1103,6 +1117,7 @@ static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_
                 scales[static_cast<size_t>(g) * N + n];
 
     DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<half>   d_input_p(M * K);
     DeviceBuffer<int8_t> d_weight(K * N);
     DeviceBuffer<half>   d_scales(num_groups * N);
     DeviceBuffer<int8_t> d_weight_p(N * K);
@@ -1122,9 +1137,28 @@ static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_
     w8a16_matmul_permuted(d_input.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
                           d_scales_t.data(), d_tmp.data(), M, N, K, group_size);
     add_inplace(d_hidden_ref.data(), d_tmp.data(), M * N);
-    ASSERT_TRUE(w8a16_matmul_permuted_residual(d_input.data(), d_weight.data(), d_scales.data(),
-                                               d_weight_p.data(), d_scales_t.data(),
-                                               d_hidden_fused.data(), M, N, K, group_size));
+    if (lane_input) {
+        ASSERT_TRUE(w8a16_pack_input_lane_permuted(d_input.data(), d_input_p.data(), M, K));
+        cudaDeviceSynchronize();
+        ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+        // pack kernel 本身必须只是布局复制；先和 host 置换逐位对照，再测 residual。
+        const std::vector<half> expected_p = permuteInputLaneRows(input, M, K);
+        std::vector<half>       packed(M * K);
+        d_input_p.copyToHost(packed.data(), M * K);
+        cudaDeviceSynchronize();
+        for (size_t i = 0; i < packed.size(); ++i)
+            ASSERT_EQ(memcmp(&packed[i], &expected_p[i], sizeof(half)), 0)
+                << "pack mismatch at flat idx " << i;
+
+        ASSERT_TRUE(w8a16_matmul_laneinput_permuted_residual(
+            d_input_p.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
+            d_scales_t.data(), d_hidden_fused.data(), M, N, K, group_size));
+    } else {
+        ASSERT_TRUE(w8a16_matmul_permuted_residual(d_input.data(), d_weight.data(), d_scales.data(),
+                                                   d_weight_p.data(), d_scales_t.data(),
+                                                   d_hidden_fused.data(), M, N, K, group_size));
+    }
     cudaDeviceSynchronize();
     ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 
@@ -1154,6 +1188,21 @@ TEST_F(W8A16MatMulTest, PermutedResidualEpilogueMatchesMatmulAddBitwise) {
     expectPermutedResidualBitwiseMatches(4, 896, 896, 256);
 }
 
+TEST_F(W8A16MatMulTest, LaneInputPermutedResidualMatchesStandardChainBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "lane-input permuted residual is gated to cc 12.x";
+    }
+    for (int M : {4, 8}) {
+        expectPermutedResidualBitwiseMatches(M, 896, 4864, 128, /*lane_input=*/true);
+    }
+    expectPermutedResidualBitwiseMatches(8, 512, 256, 128, /*lane_input=*/true);
+    expectPermutedResidualBitwiseMatches(4, 896, 896, 256, /*lane_input=*/true);
+}
+
 TEST_F(W8A16MatMulTest, PermutedResidualEpilogueRejectsNonConforming) {
     constexpr int        K = 256, N = 64, group_size = 128;
     DeviceBuffer<half>   input(3 * K), scales(N * (K / group_size)), hidden(3 * N);
@@ -1168,6 +1217,29 @@ TEST_F(W8A16MatMulTest, PermutedResidualEpilogueRejectsNonConforming) {
     EXPECT_FALSE(w8a16_matmul_permuted_residual(input.data(), weight.data(), scales.data(),
                                                 weight_p.data(), scales.data(), hidden.data(), 1, N,
                                                 96, group_size));
+}
+
+TEST_F(W8A16MatMulTest, LaneInputPermutedResidualRejectsNonConforming) {
+    constexpr int        K = 256, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(3 * K), input_p(3 * K), scales(N * (K / group_size)), hidden(3 * N);
+    DeviceBuffer<int8_t> weight(K * N), weight_p(N * K);
+
+    EXPECT_FALSE(w8a16_pack_input_lane_permuted(input.data(), input_p.data(), 3, 96));
+    EXPECT_FALSE(w8a16_pack_input_lane_permuted(nullptr, input_p.data(), 1, K));
+    for (int unsupported_m : {1, 2, 3}) {
+        EXPECT_FALSE(w8a16_matmul_laneinput_permuted_residual(
+            input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(),
+            hidden.data(), unsupported_m, N, K, group_size));
+    }
+    EXPECT_FALSE(w8a16_matmul_laneinput_permuted_residual(
+        input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(), hidden.data(),
+        4, N, K, 64));
+    EXPECT_FALSE(w8a16_matmul_laneinput_permuted_residual(
+        input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(), hidden.data(),
+        4, N, 96, group_size));
+    EXPECT_FALSE(w8a16_matmul_laneinput_permuted_residual(nullptr, weight.data(), scales.data(),
+                                                          weight_p.data(), scales.data(),
+                                                          hidden.data(), 4, N, K, group_size));
 }
 
 TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {

@@ -1,0 +1,83 @@
+[prototype-cold-weight-cuda-graph]
+down M=1: v6=8.631us v9=7.451us v10_pack=7.995us
+down M=2: v6=13.314us v9=8.691us v10_pack=9.463us
+down M=4: v6=17.678us v9=14.108us v10_pack=14.861us
+down M=8: v6=33.777us v9=19.831us v10_pack=20.644us
+oproj M=8: v6=6.487us v9=3.710us v10_pack=4.453us
+oproj+down M=8: v6=20.625us v9=12.420us v10_pack=13.161us
+v9 bad_bits set=[0]
+
+[ffi-cupti-b2-paged-eager]
+kernels=[198]->[222]
+down_chain=328.390us laneinput_plus_pack=378.925us ratio=0.867x saving=-50.535us
+total=1596.414->1651.705us delta=3.46%
+attention: 230.239us -> 231.009us
+gateup_silu: 308.299us -> 309.134us
+oproj: 92.394us -> 92.994us
+qkv: 106.455us -> 106.760us
+lmhead: 322.649us -> 322.515us
+other: 209.311us -> 209.999us
+counts pack/laneinput=[24]/[24]
+checksums=5430670922872192656/5430670922872192656
+
+[ffi-cupti-b4-paged-eager]
+kernels=[198]->[222]
+down_chain=573.563us laneinput_plus_pack=392.519us ratio=1.461x saving=181.044us
+total=1997.330->1817.662us delta=-9.00%
+attention: 262.120us -> 262.291us
+gateup_silu: 361.465us -> 360.422us
+oproj: 133.114us -> 133.219us
+qkv: 135.879us -> 136.066us
+lmhead: 324.229us -> 324.438us
+other: 208.348us -> 209.088us
+counts pack/laneinput=[24]/[24]
+checksums=10777767991979821732/10777767991979821732
+
+[ffi-cupti-b8-paged-eager]
+kernels=[198]->[222]
+down_chain=1115.495us laneinput_plus_pack=634.870us ratio=1.757x saving=480.625us
+total=3339.586->2856.057us delta=-14.48%
+attention: 436.935us -> 435.929us
+gateup_silu: 584.911us -> 585.041us
+oproj: 230.631us -> 230.235us
+qkv: 292.623us -> 292.496us
+lmhead: 467.288us -> 467.099us
+other: 211.079us -> 210.445us
+counts pack/laneinput=[24]/[24]
+checksums=2644008753922845996/2644008753922845996
+
+[ffi-paged-b8-production-graph-wall]
+ round0: base=3.372259ms fused=2.910063ms delta=-13.71%
+ round1: base=3.392044ms fused=2.854378ms delta=-15.85%
+ round2: base=3.420716ms fused=2.920681ms delta=-14.62%
+ round3: base=3.422546ms fused=2.925749ms delta=-14.52%
+ median_delta=-14.57% range=-15.85..-13.71%
+ checksums=['2089185515900879988'] batch=[8]
+
+[ffi-paged-b2-production-graph-wall]
+ round0: base=1.571325ms fused=1.670929ms delta=6.34%
+ round1: base=1.595584ms fused=1.597210ms delta=0.10%
+ round2: base=1.656745ms fused=1.701570ms delta=2.71%
+ round3: base=1.563753ms fused=1.608417ms delta=2.86%
+ median_delta=2.78% range=0.10..6.34%
+ checksums=['9130981841428827312'] batch=[2]
+
+[ffi-paged-b4-production-graph-wall]
+ round0: base=1.975738ms fused=1.841725ms delta=-6.78%
+ round1: base=2.055845ms fused=1.854226ms delta=-9.81%
+ round2: base=2.049166ms fused=1.876290ms delta=-8.44%
+ round3: base=2.044783ms fused=1.857270ms delta=-9.17%
+ median_delta=-8.80% range=-9.81..-6.78%
+ checksums=['531360645431241568'] batch=[4]
+
+[production-tinybench-b1-paired]
+ short round0: base=1.598060ms fused=1.646630ms delta=3.04%
+ short round1: base=1.579910ms fused=1.581320ms delta=0.09%
+ short round2: base=1.575500ms fused=1.572380ms delta=-0.20%
+ short round3: base=1.544320ms fused=1.575170ms delta=2.00%
+ short: median_delta=1.04% prompt_tokens=[1]
+ long round0: base=1.678090ms fused=1.703780ms delta=1.53%
+ long round1: base=1.654710ms fused=1.659350ms delta=0.28%
+ long round2: base=1.646300ms fused=1.698720ms delta=3.18%
+ long round3: base=1.656320ms fused=1.687610ms delta=1.89%
+ long: median_delta=1.71% prompt_tokens=[448]
