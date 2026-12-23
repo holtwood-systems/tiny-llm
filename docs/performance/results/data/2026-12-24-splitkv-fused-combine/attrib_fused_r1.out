@@ -1,0 +1,32 @@
+[2026-12-24 02:26:16.464] [info] [280704] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:26:16.464] [info] [280704] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:26:16.489] [info] [280704] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:26:16.489] [info] [280704] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:26:16.489] [info] [280704] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:26:16.489] [info] [280704] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:26:16.489] [info] [280704] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:26:16.510] [info] [280704] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:26:16.510] [info] [280704] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:26:16.510] [info] [280704] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+step,wall_ms,kernels,checksum,ffi_graphs,kv_path
+0,2.930816,221,4952952250420670809,0,contiguous
+1,2.754341,221,4952952250420670809,0,contiguous
+2,2.849445,221,4952952250420670809,0,contiguous
+3,2.350859,221,4952952250420670809,0,contiguous
+4,2.796100,221,4952952250420670809,0,contiguous
+5,2.616335,221,4952952250420670809,0,contiguous
+6,2.555552,221,4952952250420670809,0,contiguous
+7,2.668794,221,4952952250420670809,0,contiguous
+8,2.725922,221,4952952250420670809,0,contiguous
+9,2.652879,221,4952952250420670809,0,contiguous
+10,2.609649,221,4953164456164915532,0,contiguous
+11,2.538689,221,4953164456164915532,0,contiguous
+12,2.309068,221,4953164456164915532,0,contiguous
+13,2.463314,221,4953164456164915532,0,contiguous
+14,2.408013,221,4952952250420670809,0,contiguous
+15,2.697879,221,4952952250420670809,0,contiguous
+16,2.698531,221,4952952250420670809,0,contiguous
+17,3.770728,221,4952952250420670809,0,contiguous
+18,3.799304,221,4952952250420670809,0,contiguous
+19,3.778000,221,4952952250420670809,0,contiguous
+final_checksum,10143092167174866767

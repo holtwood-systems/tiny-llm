@@ -1,0 +1,40 @@
+Note: Google Test filter = SplitKvTest.*:SplitKvBatchTest.*
+[==========] Running 14 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 13 tests from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (177 ms)
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged (6 ms)
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (23 ms)
+[ RUN      ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+[       OK ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise (6 ms)
+[ RUN      ] SplitKvTest.EmptyVisibleWindowIsAllZero
+[       OK ] SplitKvTest.EmptyVisibleWindowIsAllZero (0 ms)
+[ RUN      ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[       OK ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits (0 ms)
+[ RUN      ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+[       OK ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect (0 ms)
+[ RUN      ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+[       OK ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics (0 ms)
+[ RUN      ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault (0 ms)
+[ RUN      ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters
+[       OK ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters (1 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (2 ms)
+[ RUN      ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+[       OK ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter (2 ms)
+[ RUN      ] SplitKvTest.NonDefaultStreamMatchesDefaultStream
+[       OK ] SplitKvTest.NonDefaultStreamMatchesDefaultStream (0 ms)
+[----------] 13 tests from SplitKvTest (223 ms total)
+
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (0 ms)
+[----------] 1 test from SplitKvBatchTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 2 test suites ran. (224 ms total)
+[  PASSED  ] 14 tests.

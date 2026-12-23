@@ -1,0 +1,55 @@
+sm_120 SASS audit for attention_decode_splitkv_kernel<true> (final build)
+
+kernel function line in cuobjdump output: 12766; function body lines: 5013
+
+strong atom/fence counts in this kernel: MEMBAR.SC.GPU=2 ATOMG=2 RED=0
+
+
+counter ticket region:
+
+        /*5a60*/                   MEMBAR.SC.GPU ;                                              /* 0x0000000000007992 */
+                                                                                                /* 0x000fec0000002000 */
+        /*5a70*/                   ERRBAR;                                                      /* 0x00000000000079ab */
+                                                                                                /* 0x000fc00000000000 */
+        /*5a80*/                   CGAERRBAR ;                                                  /* 0x00000000000075ab */
+                                                                                                /* 0x000fec0000000000 */
+        /*5a90*/                   CCTL.IVALL ;                                                 /* 0x00000000ff00798f */
+                                                                                                /* 0x000fe20002000000 */
+        /*5aa0*/                   MOV.64 R4, UR6 ;                                             /* 0x0000000600047c02 */
+                                                                                                /* 0x001fe40008010f00 */
+        /*5ab0*/                   HFMA2 R13, -RZ, RZ, 0, 5.9604644775390625e-08 ;              /* 0x00000001ff0d7431 */
+                                                                                                /* 0x000fca00000001ff */
+        /*5ac0*/                   ATOMG.E.ADD.STRONG.GPU PT, R4, desc[UR14][R4.64], R13 ;      /* 0x8000000d040479a8 */
+                                                                                                /* 0x000f6200081ef10e */
+        /*5ad0*/                   LEA R11, R12, R11, 0x18 ;                                    /* 0x0000000b0c0b7211 */
+                                                                                                /* 0x000fca00078ec0ff */
+        /*5ae0*/                   STS [R11], R4 ;                                              /* 0x000000040b007388 */
+                                                                                                /* 0x0201e20000000800 */
+        /*5af0*/                   MEMBAR.SC.GPU ;                                              /* 0x0000000000007992 */
+                                                                                                /* 0x000fec0000002000 */
+        /*5b00*/                   ERRBAR;                                                      /* 0x00000000000079ab */
+                                                                                                /* 0x000fc00000000000 */
+        /*5b10*/                   CGAERRBAR ;                                                  /* 0x00000000000075ab */
+                                                                                                /* 0x000fec0000000000 */
+        /*5b20*/                   CCTL.IVALL ;                                                 /* 0x00000000ff00798f */
+                                                                                                /* 0x000fe20002000000 */
+
+
+counter reset region:
+
+        /*9380*/                   BSYNC.RECONVERGENT B0 ;                                      /* 0x0000000000007941 */
+                                                                                                /* 0x001fea0003800200 */
+        /*9390*/                   ISETP.NE.U32.AND P0, PT, R0, RZ, PT ;                        /* 0x000000ff0000720c */
+                                                                                                /* 0x000fda0003f05070 */
+        /*93a0*/               @P0 EXIT ;                                                       /* 0x000000000000094d */
+                                                                                                /* 0x000fea0003800000 */
+        /*93b0*/                   MOV.64 R2, UR6 ;                                             /* 0x0000000600027c02 */
+                                                                                                /* 0x000fcc0008010f00 */
+        /*93c0*/                   ATOMG.E.EXCH.STRONG.GPU PT, RZ, desc[UR14][R2.64], RZ ;      /* 0x800000ff02ff79a8 */
+                                                                                                /* 0x000fe2000c1ef10e */
+        /*93d0*/                   EXIT ;                                                       /* 0x000000000000794d */
+                                                                                                /* 0x000fea0003800000 */
+        /*93e0*/                   MOV R19, R9 ;                                                /* 0x0000000900137202 */
+                                                                                                /* 0x004fe20000000f00 */
+        /*93f0*/                   HFMA2 R18, -RZ, RZ, 0, 9.5367431640625e-07 ;                 /* 0x00000010ff127431 */
+                                                                                                /* 0x000fe200000001ff */

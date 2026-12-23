@@ -42,6 +42,9 @@
     加大 block 只会让少数 SM 更忙，**无法提升 occupancy**。
   - *单 kernel + 原子/`threadfence` 信号量做 split-K 归约*：省一次 launch，但需要一个全局同步
     协议、更难审计，且在 CUDA Graph 下 launch 开销本就已被摊销 —— 复杂度换不到收益。
+    **2026-12-24 重访更新**：该判断中的收益假设后来被实测推翻；caller-owned counter 的
+    fused fan-in 已作为后续实现落地，见
+    [split-KV fused combine 证据](../performance/results/2026-12-24-rtx5070ti-splitkv-fused-combine.md)。
   - *kernel 内部自行分配 partial 缓冲（`static` / `thread_local`）*：违反 G3
     （kernel 零分配、零状态）；`cuflash` 的 `src/forward/flash_decoding.cu` 函数级 static scratch
     正是该仓最高风险项，不在此处重演。
@@ -365,7 +368,7 @@ out[d] = __float2half(ACC[d] * 1/(L + 1e-9))        // +1e-9 与乘法形式与�
 
 | # | 议题 | 候选决议 |
 |---|------|----------|
-| Q1 | combine 用独立 kernel（本设计）还是单 kernel 信号量归约 | 建议**独立 kernel**：graph 下 launch 已摊销，复杂度更低 |
+| Q1 | combine 用独立 kernel（本设计）还是单 kernel 信号量归约 | 建议**独立 kernel**：graph 下 launch 已摊销，复杂度更低（2026-12-24 已被 fused fan-in 实测重访，见上方更新） |
 | Q2 | `num_splits` 是 host 参数（本设计）还是编译期常数 | 建议 **host 参数**：捕获时固定即可，且允许调用方按上下文长度选择 |
 | Q3 | `num_splits > 1` 破坏「contiguous 逐位不变」门禁是否可接受 | **已批准（2026-09-14）**：这是本任务唯一有真实爆炸半径的数值决定。owner 在选择 split-KV 方案时已确认接受"输出不再与现状逐位相同、但仍在 oracle 容差内"，故不再单列阻塞项。§8 的 `num_splits = 1` 逐位锚点仍是合并的硬门禁 |
 | Q4 | partial 缓冲放 `LayerWorkspace`（本设计）还是复用 direct 路径已冗余的 `k_scratch` | 建议**新缓冲**：两者 dtype/语义不同，复用会把耦合藏起来；与设计包 §5 的 scratch follow-up 一并再议 |

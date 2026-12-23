@@ -1,0 +1,88 @@
+Note: Google Test filter = InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph:InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph:ContiguousSplitKvDispatchTest.*
+[==========] Running 7 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 5 tests from ContiguousSplitKvDispatchTest
+[ RUN      ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials (201 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+[       OK ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial (5 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 02:18:56.812] [error] [279266] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 02:18:56.813] [error] [279266] attention: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 02:18:56.813] [error] [279266] attention: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 02:18:56.814] [error] [279266] attention: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly (3 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (2 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill (1 ms)
+[----------] 5 tests from ContiguousSplitKvDispatchTest (214 ms total)
+
+[----------] 2 tests from InferenceEngineTest
+[ RUN      ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+[2026-12-24 02:18:56.819] [info] [279266] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:18:56.819] [info] [279266] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:18:56.843] [info] [279266] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:18:56.844] [info] [279266] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:18:56.844] [info] [279266] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:18:56.844] [info] [279266] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:18:56.844] [info] [279266] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:18:56.844] [info] [279266] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:18:56.864] [info] [279266] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:18:56.865] [info] [279266] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:18:56.865] [info] [279266] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:05.527] [info] [279266] CUDA Graphs: decode graph capture/replay DISABLED (TLLM_CUDA_GRAPHS=0)
+[2026-12-24 02:19:05.535] [info] [279266] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:05.535] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-12-24 02:19:05.627] [info] [279266] Generation completed: tokens=16, prefill=58.27ms, decode=34.22ms, tps=467.60
+[2026-12-24 02:19:05.627] [info] [279266] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:05.627] [info] [279266] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:05.627] [info] [279266] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:05.627] [info] [279266] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:19:05.649] [info] [279266] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:19:05.649] [info] [279266] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:19:05.649] [info] [279266] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:14.298] [info] [279266] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-12-24 02:19:14.304] [info] [279266] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:14.304] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-12-24 02:19:14.373] [info] [279266] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:19:14.396] [info] [279266] Generation completed: tokens=16, prefill=56.59ms, decode=36.06ms, tps=443.72
+[       OK ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph (17643 ms)
+[ RUN      ] InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph
+[2026-12-24 02:19:14.462] [info] [279266] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:14.462] [info] [279266] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:19:14.481] [info] [279266] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:19:14.481] [info] [279266] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:19:14.481] [info] [279266] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:14.481] [info] [279266] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:14.481] [info] [279266] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:19:14.481] [info] [279266] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:19:14.502] [info] [279266] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:19:14.502] [info] [279266] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:19:14.502] [info] [279266] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:23.118] [info] [279266] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-12-24 02:19:23.132] [info] [279266] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:19:23.132] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.195] [info] [279266] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:19:23.211] [info] [279266] Generation completed: tokens=8, prefill=59.78ms, decode=19.65ms, tps=407.18
+[2026-12-24 02:19:23.211] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.275] [info] [279266] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:19:23.291] [info] [279266] Generation completed: tokens=8, prefill=60.14ms, decode=19.96ms, tps=400.80
+[2026-12-24 02:19:23.291] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.353] [info] [279266] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:19:23.363] [info] [279266] Generation completed: tokens=8, prefill=58.17ms, decode=13.49ms, tps=592.83
+[2026-12-24 02:19:23.363] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.433] [info] [279266] Generation completed: tokens=8, prefill=56.77ms, decode=13.04ms, tps=613.44
+[2026-12-24 02:19:23.433] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.491] [error] [279266] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 02:19:23.491] [error] [279266] decodeStep: layer 0 failed: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 02:19:23.491] [error] [279266] generate: decodeStep failed at position 6: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 02:19:23.491] [info] [279266] Starting generation: prompt_tokens=6, max_new_tokens=8
+[2026-12-24 02:19:23.552] [info] [279266] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:19:23.561] [info] [279266] Generation completed: tokens=8, prefill=57.16ms, decode=13.30ms, tps=601.61
+[       OK ] InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph (9135 ms)
+[----------] 2 tests from InferenceEngineTest (26778 ms total)
+
+[----------] Global test environment tear-down
+[==========] 7 tests from 2 test suites ran. (26993 ms total)
+[  PASSED  ] 7 tests.

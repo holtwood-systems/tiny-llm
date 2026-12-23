@@ -171,6 +171,14 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         CUDA_CHECK(cudaMalloc(&attn_partial, static_cast<size_t>(attn_partial_rows) *
                                                  config.num_heads * kAttnMaxSplits *
                                                  (2 + config.head_dim) * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&attn_combine_counters, static_cast<size_t>(attn_partial_rows) *
+                                                          config.num_heads * sizeof(unsigned int)));
+        CUDA_CHECK(cudaMemset(attn_combine_counters, 0,
+                              static_cast<size_t>(attn_partial_rows) * config.num_heads *
+                                  sizeof(unsigned int)));
+        // cudaMemset 对 device memory 并不保证 host-side 同步；counter 是 fused fan-in 的
+        // 跨 block 协议状态，必须确认初始化完成后再把 workspace 交给任意 stream 使用。
+        CUDA_CHECK(cudaDeviceSynchronize());
     } catch (...) {
         // 修复：中途任一 cudaMalloc 失败时释放已分配指针再重抛。allocated
         // 尚未置位，析构路径的 free() 会因早退检查跳过，必须在此手动清理，
@@ -193,6 +201,10 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         if (attn_partial) {
             cudaFree(attn_partial);
             attn_partial = nullptr;
+        }
+        if (attn_combine_counters) {
+            cudaFree(attn_combine_counters);
+            attn_combine_counters = nullptr;
         }
         throw;
     }
@@ -241,6 +253,13 @@ void LayerWorkspace::free() {
             fprintf(stderr, "CUDA error in LayerWorkspace::free: %s\n", cudaGetErrorString(err));
         }
         attn_partial = nullptr;
+    }
+    if (attn_combine_counters) {
+        cudaError_t err = cudaFree(attn_combine_counters);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA error in LayerWorkspace::free: %s\n", cudaGetErrorString(err));
+        }
+        attn_combine_counters = nullptr;
     }
 
     attn_partial_rows = 0;
@@ -517,11 +536,11 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
                                      contiguous_decode_len && same_visible_blocks &&
                                      batch <= ws_->attn_partial_rows;
     if (use_batch_attention) {
-        kernels::attention_decode_paged_splitkv_batch(
+        kernels::attention_decode_paged_splitkv_batch_fused(
             ws_->q_buf, k_pool_layer, v_pool_layer, kv0.block_table, ws_->attn_buf, scale, batch,
             config_.num_heads, config_.num_kv_heads, config_.head_dim, kv0.decode_len,
             kv0.block_size, kv0.max_num_blocks, kv0.visible_blocks, kv0.max_num_blocks,
-            ws_->attn_partial, num_splits, stream);
+            ws_->attn_partial, ws_->attn_combine_counters, num_splits, stream);
     }
 
     for (int r = 0; r < batch; ++r) {
@@ -539,11 +558,11 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
         if (use_direct) {
             if (use_split) {
                 if (!use_batch_attention) {
-                    kernels::attention_decode_paged_splitkv(
+                    kernels::attention_decode_paged_splitkv_fused(
                         q_row, k_pool_layer, v_pool_layer, kv.block_table, attn_row, scale,
                         config_.num_heads, config_.num_kv_heads, config_.head_dim, kv.decode_len,
                         kv.block_size, kv.max_num_blocks, kv.visible_blocks, ws_->attn_partial,
-                        num_splits, stream);
+                        ws_->attn_combine_counters, num_splits, stream);
                 }
             } else {
                 kernels::attention_decode_paged(
@@ -557,10 +576,10 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
                                                 kv.block_size, kv_dim, kv.max_num_blocks,
                                                 kv.max_visible_tokens, stream);
             if (use_split) {
-                kernels::attention_decode_splitkv(q_row, kv.k_scratch, kv.v_scratch, attn_row,
-                                                  scale, config_.num_heads, config_.num_kv_heads,
-                                                  kv.decode_len, config_.head_dim,
-                                                  ws_->attn_partial, num_splits, stream);
+                kernels::attention_decode_splitkv_fused(
+                    q_row, kv.k_scratch, kv.v_scratch, attn_row, scale, config_.num_heads,
+                    config_.num_kv_heads, kv.decode_len, config_.head_dim, ws_->attn_partial,
+                    ws_->attn_combine_counters, num_splits, stream);
             } else {
                 kernels::attention_decode(q_row, kv.k_scratch, kv.v_scratch, attn_row, scale,
                                           config_.num_heads, config_.num_kv_heads, kv.decode_len,
@@ -713,9 +732,10 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
             return Result<void>::err(split_result.error());
         }
         if (split_result.value() > 1) {
-            kernels::attention_decode_splitkv(ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale,
-                                              num_heads, num_kv_heads, decode_len, head_dim,
-                                              ws_->attn_partial, split_result.value(), stream);
+            kernels::attention_decode_splitkv_fused(
+                ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale, num_heads, num_kv_heads,
+                decode_len, head_dim, ws_->attn_partial, ws_->attn_combine_counters,
+                split_result.value(), stream);
         } else {
             kernels::attention_decode(ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale, num_heads,
                                       num_kv_heads, decode_len, head_dim, stream);
@@ -835,10 +855,11 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
         // int（CUDA Graph 可捕获）；块表长度用 visible_blocks，forwardPaged 已校验其
         // 足以覆盖可见 token。
         if (use_split) {
-            kernels::attention_decode_paged_splitkv(
+            kernels::attention_decode_paged_splitkv_fused(
                 ws_->q_buf, k_pool_layer, v_pool_layer, kv.block_table, ws_->attn_buf, scale,
                 num_heads, num_kv_heads, head_dim, kv.decode_len, kv.block_size, kv.max_num_blocks,
-                kv.visible_blocks, ws_->attn_partial, split_result.value(), stream);
+                kv.visible_blocks, ws_->attn_partial, ws_->attn_combine_counters,
+                split_result.value(), stream);
         } else {
             kernels::attention_decode_paged(ws_->q_buf, k_pool_layer, v_pool_layer, kv.block_table,
                                             ws_->attn_buf, scale, num_heads, num_kv_heads, head_dim,
@@ -862,10 +883,10 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
         if (is_decode) {
             // decode：单 query 对已 gather 的可见 K/V；可见长度由 device int 提供
             if (use_split) {
-                kernels::attention_decode_splitkv(ws_->q_buf, kv.k_scratch, kv.v_scratch,
-                                                  ws_->attn_buf, scale, num_heads, num_kv_heads,
-                                                  kv.decode_len, head_dim, ws_->attn_partial,
-                                                  split_result.value(), stream);
+                kernels::attention_decode_splitkv_fused(
+                    ws_->q_buf, kv.k_scratch, kv.v_scratch, ws_->attn_buf, scale, num_heads,
+                    num_kv_heads, kv.decode_len, head_dim, ws_->attn_partial,
+                    ws_->attn_combine_counters, split_result.value(), stream);
             } else {
                 kernels::attention_decode(ws_->q_buf, kv.k_scratch, kv.v_scratch, ws_->attn_buf,
                                           scale, num_heads, num_kv_heads, kv.decode_len, head_dim,

@@ -79,8 +79,9 @@ void attention_decode_paged(const half *__restrict__ query, const half *__restri
 // ============================================================================
 // Split-KV decode attention（TLLM-ATTN-SPLITKV）
 //
-// 把可见 KV **逻辑窗口**切成 num_splits 段，每段一个 block 独立归约（grid = (Hq, num_splits)），
-// 再由一个 combine kernel（grid = (Hq, 1)）按 online-softmax 合并式折成输出。动机是并行度：
+// 把可见 KV **逻辑窗口**切成 num_splits 段，每段一个 block 独立归约（grid = (Hq, num_splits)）。
+// 两段式入口再由独立 combine kernel（grid = (Hq, 1)）合并；fused 入口则由最后一个到达的
+// partial block 在同一 kernel 内执行同一份 combine 算术。动机是并行度：
 // 单 query decode 原本只有 Hq 这一个并行轴，实测 occupancy 8.33%、无任何资源饱和
 // （见 docs/architecture/decode-attention-splitkv-design.md §2）。
 //
@@ -90,7 +91,10 @@ void attention_decode_paged(const half *__restrict__ query, const half *__restri
 //     重构正确性的回归锚点；
 //   - **CUDA Graph 可捕获**：段范围在 device 端由 *device_visible_* 派生，num_splits 是 host
 //     参数（grid 捕获时固定），partial 缓冲由调用方预分配、捕获期零分配零 D2H；
-//   - 两个既有入口**保持不变**（等价于单遍路径），因此既有调用点无需改动。
+//   - 两个既有入口**保持不变**（等价于单遍路径），因此既有调用点无需改动；
+//     additive 的 *_fused 入口把 combine 并入最后一个 partial block，调用方需额外提供
+//     已清零的 caller-owned counter workspace（每个 row × qhead 一个 unsigned int）。
+//     fused kernel 退出前会把 counter 复原为 0，因此 CUDA Graph replay 不需要 memset 节点。
 //
 // partial_workspace 布局（device fp32，连续，无 padding）：
 //   offset(head, split) = (head * num_splits + split) * (2 + head_dim)
@@ -109,12 +113,33 @@ void attention_decode_splitkv(const half *__restrict__ query, const half *__rest
                               float *__restrict__ partial_workspace, int      num_splits,
                               cudaStream_t stream = 0);
 
+// 单 kernel fan-in 变体：partial 算术与布局不变；最后一个到达的 block 执行与原 combine
+// kernel 相同的归约循环。combine_counters 至少需要 num_q_heads 个 unsigned int，
+// 首次使用前必须为零且初始化必须在首次 launch 前完成；kernel 正常完成后恢复为零。
+void attention_decode_splitkv_fused(const half *__restrict__ query,
+                                    const half *__restrict__ k_cache,
+                                    const half *__restrict__ v_cache, half *__restrict__ output,
+                                    float scale, int num_q_heads, int num_kv_heads,
+                                    const int *__restrict__ device_visible_len, int head_dim,
+                                    float *__restrict__ partial_workspace,
+                                    unsigned int *__restrict__ combine_counters, int num_splits,
+                                    cudaStream_t stream = 0);
+
 void attention_decode_paged_splitkv(
     const half *__restrict__ query, const half *__restrict__ k_pool_layer,
     const half *__restrict__ v_pool_layer, const int *__restrict__ block_table,
     half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
     const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
     int table_len, float *__restrict__ partial_workspace, int num_splits, cudaStream_t stream = 0);
+
+// paged 单条的 fused fan-in 变体；counter 语义同 attention_decode_splitkv_fused。
+void attention_decode_paged_splitkv_fused(
+    const half *__restrict__ query, const half *__restrict__ k_pool_layer,
+    const half *__restrict__ v_pool_layer, const int *__restrict__ block_table,
+    half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
+    const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
+    int table_len, float *__restrict__ partial_workspace,
+    unsigned int *__restrict__ combine_counters, int num_splits, cudaStream_t stream = 0);
 
 // Prefill attention: full sequence with causal masking
 // Q: [S, Hq,  D]
@@ -144,6 +169,15 @@ void attention_decode_paged_splitkv_batch(
     half *output, float scale, int batch, int num_q_heads, int num_kv_heads, int head_dim,
     const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
     int table_stride, float *partial_workspace, int num_splits, cudaStream_t stream = 0);
+
+// batch 版本的 fused fan-in 变体。combine_counters 至少需要
+// batch * num_q_heads 个 unsigned int，按 row-major (row, qhead) 寻址。
+void attention_decode_paged_splitkv_batch_fused(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, float scale, int batch, int num_q_heads, int num_kv_heads, int head_dim,
+    const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
+    int table_stride, float *partial_workspace, unsigned int *combine_counters, int num_splits,
+    cudaStream_t stream = 0);
 
 } // namespace kernels
 } // namespace tiny_llm

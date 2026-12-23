@@ -735,14 +735,20 @@ void dpaRunShape(FILE *out, const DpaArgs &args, const ShapeGeom &g, int rounds)
     // split-KV partial 缓冲：按本 shape 内最大的 num_splits 一次性分配，
     // 所有 split 路径复用（调用串行、同 stream，无并发）。布局见
     // docs/architecture/decode-attention-splitkv-design.md §4.3。
-    float *d_partial = nullptr;
-    int    max_splits = 0;
+    float        *d_partial = nullptr;
+    unsigned int *d_combine_counters = nullptr;
+    int           max_splits = 0;
     for (const auto &p : paths)
         max_splits = std::max(max_splits, p.num_splits);
     if (max_splits > 0) {
         const size_t floats =
             static_cast<size_t>(kDpaHq) * static_cast<size_t>(max_splits) * (2 + kDpaHeadDim);
         check(cudaMalloc(&d_partial, floats * sizeof(float)), "cudaMalloc partial");
+        check(cudaMalloc(&d_combine_counters, static_cast<size_t>(kDpaHq) * sizeof(unsigned int)),
+              "cudaMalloc combine counters");
+        check(cudaMemset(d_combine_counters, 0, static_cast<size_t>(kDpaHq) * sizeof(unsigned int)),
+              "memset combine counters");
+        check(cudaDeviceSynchronize(), "sync combine counter init");
     }
 
     const unsigned seed = args.seed + static_cast<unsigned>(g.visible * 131 + g.block_size);
@@ -793,9 +799,9 @@ void dpaRunShape(FILE *out, const DpaArgs &args, const ShapeGeom &g, int rounds)
             tiny_llm::kernels::paged_gather_blocks(d_v_scratch, d_v_pool, d_table, g.visible,
                                                    g.block_size, kv_dim, g.max_num_blocks, 0);
             if (s.num_splits > 0) {
-                tiny_llm::kernels::attention_decode_splitkv(
+                tiny_llm::kernels::attention_decode_splitkv_fused(
                     d_q, d_k_scratch, d_v_scratch, d_out[pi], scale, kDpaHq, kDpaHkv, d_len,
-                    kDpaHeadDim, d_partial, s.num_splits, 0);
+                    kDpaHeadDim, d_partial, d_combine_counters, s.num_splits, 0);
             } else {
                 tiny_llm::kernels::attention_decode(d_q, d_k_scratch, d_v_scratch, d_out[pi], scale,
                                                     kDpaHq, kDpaHkv, d_len, kDpaHeadDim, 0);
@@ -803,9 +809,9 @@ void dpaRunShape(FILE *out, const DpaArgs &args, const ShapeGeom &g, int rounds)
             break;
         case kContiguous:
             if (s.num_splits > 0) {
-                tiny_llm::kernels::attention_decode_splitkv(
+                tiny_llm::kernels::attention_decode_splitkv_fused(
                     d_q, d_k_scratch, d_v_scratch, d_out[pi], scale, kDpaHq, kDpaHkv, d_len,
-                    kDpaHeadDim, d_partial, s.num_splits, 0);
+                    kDpaHeadDim, d_partial, d_combine_counters, s.num_splits, 0);
             } else {
                 tiny_llm::kernels::attention_decode(d_q, d_k_scratch, d_v_scratch, d_out[pi], scale,
                                                     kDpaHq, kDpaHkv, d_len, kDpaHeadDim, 0);
@@ -813,10 +819,10 @@ void dpaRunShape(FILE *out, const DpaArgs &args, const ShapeGeom &g, int rounds)
             break;
         case kDirect:
             if (s.num_splits > 0) {
-                tiny_llm::kernels::attention_decode_paged_splitkv(
+                tiny_llm::kernels::attention_decode_paged_splitkv_fused(
                     d_q, d_k_pool, d_v_pool, d_table, d_out[pi], scale, kDpaHq, kDpaHkv,
                     kDpaHeadDim, d_len, g.block_size, g.max_num_blocks, g.table_len, d_partial,
-                    s.num_splits, 0);
+                    d_combine_counters, s.num_splits, 0);
             } else {
                 tiny_llm::kernels::attention_decode_paged(
                     d_q, d_k_pool, d_v_pool, d_table, d_out[pi], scale, kDpaHq, kDpaHkv,
@@ -1049,6 +1055,7 @@ void dpaRunShape(FILE *out, const DpaArgs &args, const ShapeGeom &g, int rounds)
     check(cudaFree(d_table), "cudaFree table");
     check(cudaFree(d_len), "cudaFree len");
     if (d_partial != nullptr) check(cudaFree(d_partial), "cudaFree partial");
+    if (d_combine_counters != nullptr) check(cudaFree(d_combine_counters), "cudaFree counters");
 }
 
 int runDpaBench(const DpaArgs &args) {

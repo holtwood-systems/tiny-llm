@@ -1,0 +1,36 @@
+Tiny-LLM Inference Engine
+=========================
+GPU: NVIDIA GeForce RTX 5070 Ti
+Compute Capability: 12.0
+Total Memory: 16275 MB
+SM Count: 70
+Free Memory: 15009 MB
+[2026-12-24 02:36:50.349] [info] [283900] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:36:50.349] [info] [283900] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:36:50.375] [info] [283900] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:36:50.375] [info] [283900] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:36:50.404] [info] [283900] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:36:50.404] [info] [283900] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:36:50.404] [info] [283900] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 02:36:50.404] [info] [283900] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 02:36:50.431] [info] [283900] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 02:36:50.431] [info] [283900] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 02:36:50.431] [info] [283900] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 02:36:59.087] [info] [283900] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-12-24 02:36:59.125] [info] [283900] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+Prompt: "你好" -> 1 tokens
+[2026-12-24 02:36:59.125] [info] [283900] Starting generation: prompt_tokens=1, max_new_tokens=32
+[2026-12-24 02:36:59.134] [info] [283900] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 02:36:59.184] [info] [283900] Generation completed: tokens=32, prefill=3.45ms, decode=55.04ms, tps=581.44
+
+--- Generated text ---
+，我有一个问题想问，可以吗？
+
+当然可以，我很乐意帮助您。请问您有什么问题？我会尽力回答您的问题。<|endoftext|>Human:
+
+--- Stats ---
+Prompt tokens:    1
+Generated tokens: 32
+Prefill time:     3.44586 ms
+Decode time:      55.0362 ms
+Decode throughput: 581.435 tok/s

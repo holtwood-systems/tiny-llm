@@ -32,6 +32,9 @@ struct LayerWorkspace {
     // split-KV partial：[num_heads * kAttnMaxSplits * (2 + head_dim)] fp32，布局见
     // kernels/attention.cuh。kernel 零分配，缓冲由这里持有（层间串行，可复用）。
     float *attn_partial = nullptr;
+    // fused split-KV fan-in counters：[attn_partial_rows, num_heads] unsigned int。
+    // 初始为 0；fused kernel 最后一个 block 在退出前复位为 0。
+    unsigned int *attn_combine_counters = nullptr;
     int    attn_partial_rows = 0; // batch split-KV partial row capacity
     int    max_batch_tokens = 0;
     bool   allocated = false;

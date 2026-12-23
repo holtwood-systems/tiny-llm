@@ -149,6 +149,9 @@ split4/8/16 理论上有进一步收益，但需要处理 CUDA Graph launch shap
   不是对每个短 visible length 的独立承诺。
 - split16 在 visible≥384 的孤立 attention 微基准和长 prompt TPOT 中更快；若长上下文成为
   主要 workload，或实现多 bucket graph / 单 kernel split-combine，应重访默认 split 值。
+  **2026-12-24 更新**：单 kernel split-combine 已在
+  [fused combine 证据](2026-12-24-rtx5070ti-splitkv-fused-combine.md) 中落地，后续 split
+  值重访必须以 fused fan-in 为新 baseline。
 - 本报告不声称 batch>1 continuous 收益；FFI strategy 2 归因使用 B=1，production bench
   也是单序列 InferenceEngine。
 - 若未来 attention kernel 结构、K/V 向量宽度或 LM head/FFN 时间占比明显变化，必须用

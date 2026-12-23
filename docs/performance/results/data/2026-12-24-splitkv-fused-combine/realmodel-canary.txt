@@ -1,0 +1,11 @@
+real-model greedy canary
+model=/mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+prompt=你好
+max_tokens=32
+base_binary=/tmp/tinyllm-fusedbase-build/tiny_llm_demo (baseline commit c3a84a1)
+fused_binary=./build-sm120/tiny_llm_demo
+generated_text_equal=True
+generated_text_sha256=4265fea6a567ffbd10e3fbec2389762ffa73871558522900b0da421108319a85
+generated_text=，我有一个问题想问，可以吗？
+
+当然可以，我很乐意帮助您。请问您有什么问题？我会尽力回答您的问题。<|endoftext|>Human:

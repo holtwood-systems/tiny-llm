@@ -105,7 +105,10 @@ class SplitKvFixture {
                        static_cast<size_t>(g.kvDim())),
           d_partial_(static_cast<size_t>(g.num_q_heads) * kMaxSplits *
                      (2 + static_cast<size_t>(g.head_dim))),
+          d_counters_(static_cast<size_t>(g.num_q_heads)),
           d_table_(static_cast<size_t>(g.max_num_blocks)), d_len_(1) {
+        CUDA_CHECK(cudaMemset(d_counters_.data(), 0, d_counters_.bytes()));
+        CUDA_CHECK(cudaDeviceSynchronize());
         d_table_.copyFromHost(table.data(), table.size());
     }
 
@@ -161,7 +164,8 @@ class SplitKvFixture {
 
     // split 连续路径：先 gather（复用单遍的 scratch），再走 split-KV。
     std::vector<half> runSplitContiguous(int layer, const std::vector<half> &q, int visible,
-                                         int num_splits, cudaStream_t stream = 0) {
+                                         int num_splits, cudaStream_t stream = 0,
+                                         bool fused = true) {
         const size_t       q_elems = static_cast<size_t>(g_.num_q_heads) * g_.head_dim;
         DeviceBuffer<half> d_q(q_elems), d_out(q_elems);
         d_q.copyFromHost(q.data(), q_elems);
@@ -173,15 +177,23 @@ class SplitKvFixture {
                             g_.kvDim(), g_.max_num_blocks, stream);
         paged_gather_blocks(d_v_scratch_.data(), vp, d_table_.data(), visible, g_.block_size,
                             g_.kvDim(), g_.max_num_blocks, stream);
-        attention_decode_splitkv(d_q.data(), d_k_scratch_.data(), d_v_scratch_.data(), d_out.data(),
-                                 scale(), g_.num_q_heads, g_.num_kv_heads, d_len_.data(),
-                                 g_.head_dim, d_partial_.data(), num_splits, stream);
+        if (fused) {
+            attention_decode_splitkv_fused(d_q.data(), d_k_scratch_.data(), d_v_scratch_.data(),
+                                           d_out.data(), scale(), g_.num_q_heads, g_.num_kv_heads,
+                                           d_len_.data(), g_.head_dim, d_partial_.data(),
+                                           d_counters_.data(), num_splits, stream);
+        } else {
+            attention_decode_splitkv(d_q.data(), d_k_scratch_.data(), d_v_scratch_.data(),
+                                     d_out.data(), scale(), g_.num_q_heads, g_.num_kv_heads,
+                                     d_len_.data(), g_.head_dim, d_partial_.data(), num_splits,
+                                     stream);
+        }
         return readBack(d_out, q_elems);
     }
 
     // split 分页路径：直接从 pool 寻址。
     std::vector<half> runSplitPaged(int layer, const std::vector<half> &q, int visible,
-                                    int num_splits, cudaStream_t stream = 0) {
+                                    int num_splits, cudaStream_t stream = 0, bool fused = true) {
         const size_t       q_elems = static_cast<size_t>(g_.num_q_heads) * g_.head_dim;
         DeviceBuffer<half> d_q(q_elems), d_out(q_elems);
         d_q.copyFromHost(q.data(), q_elems);
@@ -189,10 +201,17 @@ class SplitKvFixture {
 
         const half *kp = d_k_pool_.data() + static_cast<size_t>(layer) * g_.layerStride();
         const half *vp = d_v_pool_.data() + static_cast<size_t>(layer) * g_.layerStride();
-        attention_decode_paged_splitkv(d_q.data(), kp, vp, d_table_.data(), d_out.data(), scale(),
-                                       g_.num_q_heads, g_.num_kv_heads, g_.head_dim, d_len_.data(),
-                                       g_.block_size, g_.max_num_blocks, table_len_,
-                                       d_partial_.data(), num_splits, stream);
+        if (fused) {
+            attention_decode_paged_splitkv_fused(
+                d_q.data(), kp, vp, d_table_.data(), d_out.data(), scale(), g_.num_q_heads,
+                g_.num_kv_heads, g_.head_dim, d_len_.data(), g_.block_size, g_.max_num_blocks,
+                table_len_, d_partial_.data(), d_counters_.data(), num_splits, stream);
+        } else {
+            attention_decode_paged_splitkv(d_q.data(), kp, vp, d_table_.data(), d_out.data(),
+                                           scale(), g_.num_q_heads, g_.num_kv_heads, g_.head_dim,
+                                           d_len_.data(), g_.block_size, g_.max_num_blocks,
+                                           table_len_, d_partial_.data(), num_splits, stream);
+        }
         return readBack(d_out, q_elems);
     }
 
@@ -201,6 +220,7 @@ class SplitKvFixture {
     half  *vPoolData() { return d_v_pool_.data(); }
     int   *tableData() { return d_table_.data(); }
     float *partialData() { return d_partial_.data(); }
+    unsigned int *countersData() { return d_counters_.data(); }
     int   *lenData() { return d_len_.data(); }
     int    tableLen() const { return table_len_; }
     float  scale() const { return 1.0f / std::sqrt(static_cast<float>(g_.head_dim)); }
@@ -224,8 +244,9 @@ class SplitKvFixture {
     DeviceBuffer<half>  d_v_pool_;
     DeviceBuffer<half>  d_k_scratch_;
     DeviceBuffer<half>  d_v_scratch_;
-    DeviceBuffer<float> d_partial_;
-    DeviceBuffer<int>   d_table_;
+    DeviceBuffer<float>        d_partial_;
+    DeviceBuffer<unsigned int> d_counters_;
+    DeviceBuffer<int>          d_table_;
     DeviceBuffer<int>   d_len_;
 };
 
@@ -509,6 +530,36 @@ TEST_F(SplitKvTest, ShortBlockTableIsGuardedWithoutFault) {
         << "table_len 之外的 token 必须按零行参与，而不是读取 pool 内容";
 }
 
+// ── 6b. fused combine 与两段式入口逐位一致，并把 counter 复原为 0 ─────────
+TEST_F(SplitKvTest, FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters) {
+    const int     bs = 16;
+    const int     visible = 173; // 多 tile，且 split8 时存在空段
+    const int     nb = requiredBlocks(visible, bs);
+    PagedGeometry g = makeGeometry(8, 2, 64, bs, nb + 3);
+    auto          b = buildCase(g, visible, 9917u);
+
+    for (int num_splits : {1, 2, 4, 8}) {
+        SCOPED_TRACE("num_splits=" + std::to_string(num_splits));
+        const auto fused_contig = b.fx->runSplitContiguous(0, b.q, visible, num_splits, 0, true);
+        const auto split_contig = b.fx->runSplitContiguous(0, b.q, visible, num_splits, 0, false);
+        EXPECT_TRUE(bitwiseEqual(fused_contig, split_contig))
+            << "continuous fused combine 必须与两段式 bitwise 一致";
+
+        const auto fused_paged = b.fx->runSplitPaged(0, b.q, visible, num_splits, 0, true);
+        const auto split_paged = b.fx->runSplitPaged(0, b.q, visible, num_splits, 0, false);
+        EXPECT_TRUE(bitwiseEqual(fused_paged, split_paged))
+            << "paged fused combine 必须与两段式 bitwise 一致";
+
+        std::vector<unsigned int> counters(static_cast<size_t>(g.num_q_heads), 1u);
+        ASSERT_EQ(cudaMemcpy(counters.data(), b.fx->countersData(),
+                             counters.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost),
+                  cudaSuccess);
+        for (unsigned int c : counters) {
+            EXPECT_EQ(c, 0u) << "fused kernel 退出后必须复位 fan-in counter";
+        }
+    }
+}
+
 // ── 7. CUDA Graph：捕获后改变可见长度并 replay，与非 graph 逐位相同 ───────
 TEST_F(SplitKvTest, GraphReplayWithGrowingVisibleMatchesEager) {
     const int     bs = 16;
@@ -527,10 +578,11 @@ TEST_F(SplitKvTest, GraphReplayWithGrowingVisibleMatchesEager) {
     // 捕获：注意 num_splits 是 host 常量、grid 固定；可见长度走 device int。
     const int num_splits = 4;
     ASSERT_EQ(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), cudaSuccess);
-    attention_decode_paged_splitkv(
+    attention_decode_paged_splitkv_fused(
         d_q.data(), b.fx->kPoolData(), b.fx->vPoolData(), b.fx->tableData(), d_out_graph.data(),
         b.fx->scale(), g.num_q_heads, g.num_kv_heads, g.head_dim, b.fx->lenData(), g.block_size,
-        g.max_num_blocks, b.fx->tableLen(), b.fx->partialData(), num_splits, s);
+        g.max_num_blocks, b.fx->tableLen(), b.fx->partialData(), b.fx->countersData(), num_splits,
+        s);
     cudaGraph_t graph = nullptr;
     ASSERT_EQ(cudaStreamEndCapture(s, &graph), cudaSuccess);
     ASSERT_NE(graph, nullptr);
@@ -550,6 +602,14 @@ TEST_F(SplitKvTest, GraphReplayWithGrowingVisibleMatchesEager) {
                                   cudaMemcpyDeviceToHost, s),
                   cudaSuccess);
         ASSERT_EQ(cudaStreamSynchronize(s), cudaSuccess);
+
+        std::vector<unsigned int> counters(static_cast<size_t>(g.num_q_heads), 1u);
+        ASSERT_EQ(cudaMemcpy(counters.data(), b.fx->countersData(),
+                             counters.size() * sizeof(unsigned int), cudaMemcpyDeviceToHost),
+                  cudaSuccess);
+        for (unsigned int c : counters) {
+            EXPECT_EQ(c, 0u) << "graph replay 后 fan-in counter 必须回到 0";
+        }
 
         const auto eager = b.fx->runSplitPaged(0, b.q, visible, num_splits);
         EXPECT_TRUE(bitwiseEqual(graph_out, eager))
@@ -666,7 +726,10 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems),
         out_ref(batch * q_stride), out_batch(batch * q_stride);
     DeviceBuffer<int>   dt(tables.size()), dl(visible.size());
-    DeviceBuffer<float> partial_ref(partial_row), partial_batch(batch * partial_row);
+    DeviceBuffer<float>        partial_ref(partial_row), partial_batch(batch * partial_row);
+    DeviceBuffer<unsigned int> counters(batch * hq);
+    ASSERT_EQ(cudaMemset(counters.data(), 0, counters.bytes()), cudaSuccess);
+    ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
     dq.copyFromHost(q.data(), q.size());
     dk.copyFromHost(k_pool.data(), k_pool.size());
     dv.copyFromHost(v_pool.data(), v_pool.size());
@@ -682,13 +745,20 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
                                        scale, hq, hkv, hd, dl.data() + r, block_size, max_blocks,
                                        table_len, partial_ref.data(), splits);
     }
-    attention_decode_paged_splitkv_batch(
+    attention_decode_paged_splitkv_batch_fused(
         dq.data(), dk.data(), dv.data(), dt.data(), out_batch.data(), scale, batch, hq, hkv, hd,
-        dl.data(), block_size, max_blocks, table_len, table_stride, partial_batch.data(), splits);
+        dl.data(), block_size, max_blocks, table_len, table_stride, partial_batch.data(),
+        counters.data(), splits);
 
     std::vector<half> ref(batch * q_stride), bat(batch * q_stride);
     out_ref.copyToHost(ref.data(), ref.size());
     out_batch.copyToHost(bat.data(), bat.size());
     ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
-    EXPECT_TRUE(bitwiseEqual(ref, bat)) << "batched split-KV 必须与逐行 kernel 逐位一致";
+    EXPECT_TRUE(bitwiseEqual(ref, bat)) << "batched fused split-KV 必须与逐行 kernel 逐位一致";
+
+    std::vector<unsigned int> counter_host(batch * hq, 1u);
+    counters.copyToHost(counter_host.data(), counter_host.size());
+    for (unsigned int c : counter_host) {
+        EXPECT_EQ(c, 0u) << "batched fused kernel 退出后必须复位 fan-in counter";
+    }
 }

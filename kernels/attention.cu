@@ -518,16 +518,11 @@ void attention_decode_paged(const half *query, const half *k_pool_layer, const h
 // 全空（visible == 0）时所有 m_i = -FLT_MAX ⇒ M = -FLT_MAX、全部 w_i = 1、L = Σ l_i = 0、
 // ACC = 0 ⇒ out = 0·(1/(0+1e-9)) = 0：与 test_paged_direct.cpp 冻结的「visible = 0 → 全 0」
 // 语义一致，且不产生 NaN。
-__global__ void attention_splitkv_combine_kernel(const float *__restrict__ partial,
-                                                 half *__restrict__ output, int head_dim,
-                                                 int num_splits) {
-    const int    q_head = blockIdx.x;
-    const int    tid = threadIdx.x;
-    const int    nthreads = blockDim.x;
-    const int    stride = 2 + head_dim;
-    const float *base = partial + static_cast<size_t>(q_head) * num_splits * stride;
-
-    float M = -FLT_MAX;
+__device__ __forceinline__ void splitkv_combine_output(const float *__restrict__ base,
+                                                       half *__restrict__ o, int head_dim,
+                                                       int num_splits, int tid, int nthreads) {
+    const int stride = 2 + head_dim;
+    float     M = -FLT_MAX;
     for (int s = 0; s < num_splits; ++s) {
         M = fmaxf(M, base[static_cast<size_t>(s) * stride]);
     }
@@ -540,7 +535,6 @@ __global__ void attention_splitkv_combine_kernel(const float *__restrict__ parti
     }
 
     const float inv_sum = 1.0f / (L + 1e-9f);
-    half       *o = output + static_cast<size_t>(q_head) * head_dim;
     for (int d = tid; d < head_dim; d += nthreads) {
         float acc = 0.0f;
         for (int s = 0; s < num_splits; ++s) {
@@ -554,13 +548,55 @@ __global__ void attention_splitkv_combine_kernel(const float *__restrict__ parti
     }
 }
 
+// split-KV fan-in：采用 CUDA threadFenceReduction 的 canonical ticket 协议，兼容项目
+// CUDA 11.0+/cc7.0+ 下限。每个 partial block 的所有线程先经 __syncthreads() 完成
+// partial 写；该 CTA barrier 会把其他线程的写纳入 thread 0 后续操作的 causality past，
+// 因此 thread 0 的 __threadfence() 足以把这些写按 device scope 发布，然后再 atomicAdd
+// 取 ticket。最后一个 block 在 ticket 后再做 device fence，形成 acquire 侧；第二个
+// __syncthreads() 把 ticket 传播给全 block，之后读 partial。counter 由 caller workspace
+// 持有，最后一个 block 在写出后归零，供下一次 eager/graph 调用。
+__device__ __forceinline__ bool splitkv_last_block_arrives(unsigned int *counter, int num_splits,
+                                                           int tid) {
+    __shared__ unsigned int ticket_smem;
+    __syncthreads();
+    if (tid == 0) {
+        __threadfence();
+        ticket_smem = atomicAdd(counter, 1u);
+        __threadfence();
+    }
+    __syncthreads();
+    return ticket_smem == static_cast<unsigned int>(num_splits - 1);
+}
+
+__device__ __forceinline__ void splitkv_reset_counter(unsigned int *counter, int tid) {
+    // 不需要在 reset 前再加 fence：同一 stream/graph 依赖中的后续 kernel 只有在本 kernel
+    // 全部线程退出后才会启动，kernel boundary 已提供所需的跨 kernel 可见性。
+    if (tid == 0) {
+        atomicExch(counter, 0u);
+    }
+}
+
+__global__ void attention_splitkv_combine_kernel(const float *__restrict__ partial,
+                                                 half *__restrict__ output, int head_dim,
+                                                 int num_splits) {
+    const int    q_head = blockIdx.x;
+    const int    tid = threadIdx.x;
+    const int    nthreads = blockDim.x;
+    const int    stride = 2 + head_dim;
+    const float *base = partial + static_cast<size_t>(q_head) * num_splits * stride;
+    half       *o = output + static_cast<size_t>(q_head) * head_dim;
+    splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+}
+
 // 连续 KV 的分段 partial：一个 block 负责 (q_head, split) 的一个逻辑区间。
+template <bool kFusedCombine>
 __global__ void
 attention_decode_splitkv_kernel(const half *__restrict__ query, const half *__restrict__ k_cache,
                                 const half *__restrict__ v_cache, half *__restrict__ output,
                                 float scale, int num_q_heads, int num_kv_heads,
                                 const int *__restrict__ device_visible_len, int head_dim,
-                                float *__restrict__ partial, int                num_splits) {
+                                float *__restrict__ partial, int                num_splits,
+                                unsigned int *__restrict__ combine_counters) {
     const int visible_len = *device_visible_len;
     const int q_head = blockIdx.x;
     const int split = blockIdx.y;
@@ -602,15 +638,25 @@ attention_decode_splitkv_kernel(const half *__restrict__ query, const half *__re
     decode_online_softmax_range<ContiguousRows, false>(q_smem, o, scores, red, out_acc, rows, begin,
                                                        end, head_dim, scale, tid, nthreads, pb,
                                                        pb + 1, pb + 2, visible_len >= 64);
+
+    if constexpr (kFusedCombine) {
+        if (splitkv_last_block_arrives(combine_counters + q_head, num_splits, tid)) {
+            const float *base = partial + static_cast<size_t>(q_head) * num_splits * stride;
+            splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+            splitkv_reset_counter(combine_counters + q_head, tid);
+        }
+    }
 }
 
 // 分页 KV 的分段 partial：与上面同构，只换取址策略（池 + 块表）。
+template <bool kFusedCombine>
 __global__ void attention_decode_paged_splitkv_kernel(
     const half *__restrict__ query, const half *__restrict__ k_pool_layer,
     const half *__restrict__ v_pool_layer, const int *__restrict__ block_table,
     half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
     const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
-    int table_len, float *__restrict__ partial, int num_splits) {
+    int table_len, float *__restrict__ partial, int num_splits,
+    unsigned int *__restrict__ combine_counters) {
     const int visible_tokens = *device_visible_tokens;
     const int q_head = blockIdx.x;
     const int split = blockIdx.y;
@@ -667,14 +713,24 @@ __global__ void attention_decode_paged_splitkv_kernel(
     decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
                                                   head_dim, scale, tid, nthreads, pb, pb + 1,
                                                   pb + 2, visible_tokens >= 64);
+
+    if constexpr (kFusedCombine) {
+        if (splitkv_last_block_arrives(combine_counters + q_head, num_splits, tid)) {
+            const float *base = partial + static_cast<size_t>(q_head) * num_splits * stride;
+            splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+            splitkv_reset_counter(combine_counters + q_head, tid);
+        }
+    }
 }
 
+template <bool kFusedCombine>
 __global__ void attention_decode_paged_splitkv_batch_kernel(
     const half *__restrict__ query, const half *__restrict__ k_pool_layer,
     const half *__restrict__ v_pool_layer, const int *__restrict__ block_tables,
     half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
     const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
-    int table_len, int table_stride, float *__restrict__ partial, int num_splits) {
+    int table_len, int table_stride, float *__restrict__ partial, int num_splits,
+    unsigned int *__restrict__ combine_counters) {
     const int               row = blockIdx.z;
     const int               visible_tokens = device_visible_tokens[row];
     const int               q_head = blockIdx.x;
@@ -724,6 +780,15 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
                                                   head_dim, scale, tid, nthreads, pb, pb + 1,
                                                   pb + 2, visible_tokens >= 64);
+
+    if constexpr (kFusedCombine) {
+        unsigned int *counter = combine_counters + static_cast<size_t>(row) * num_q_heads + q_head;
+        if (splitkv_last_block_arrives(counter, num_splits, tid)) {
+            const float *base = partial + row_base + static_cast<size_t>(q_head) * num_splits * stride;
+            splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+            splitkv_reset_counter(counter, tid);
+        }
+    }
 }
 
 __global__ void attention_splitkv_combine_batch_kernel(const float *__restrict__ partial,
@@ -737,26 +802,8 @@ __global__ void attention_splitkv_combine_batch_kernel(const float *__restrict__
     const float *base = partial + (static_cast<size_t>(row) * gridDim.x * num_splits +
                                    static_cast<size_t>(q_head) * num_splits) *
                                       stride;
-    float M = -FLT_MAX;
-    for (int s = 0; s < num_splits; ++s)
-        M = fmaxf(M, base[static_cast<size_t>(s) * stride]);
-    float L = 0.0f;
-    for (int s = 0; s < num_splits; ++s) {
-        const float m = base[static_cast<size_t>(s) * stride];
-        const float w = (m == M) ? 1.0f : __expf(m - M);
-        L += base[static_cast<size_t>(s) * stride + 1] * w;
-    }
-    const float inv_sum = 1.0f / (L + 1e-9f);
-    half       *o = output + (static_cast<size_t>(row) * gridDim.x + q_head) * head_dim;
-    for (int d = tid; d < head_dim; d += nthreads) {
-        float acc = 0.0f;
-        for (int s = 0; s < num_splits; ++s) {
-            const float m = base[static_cast<size_t>(s) * stride];
-            const float w = (m == M) ? 1.0f : __expf(m - M);
-            acc += base[static_cast<size_t>(s) * stride + 2 + d] * w;
-        }
-        o[d] = __float2half(acc * inv_sum);
-    }
+    half *o = output + (static_cast<size_t>(row) * gridDim.x + q_head) * head_dim;
+    splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
 }
 
 void attention_decode_paged_splitkv_batch(
@@ -774,13 +821,35 @@ void attention_decode_paged_splitkv_batch(
                                static_cast<size_t>(head_dim) * sizeof(half);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
               static_cast<unsigned>(batch));
-    attention_decode_paged_splitkv_batch_kernel<<<grid, 128, shared_size, stream>>>(
+    attention_decode_paged_splitkv_batch_kernel<false><<<grid, 128, shared_size, stream>>>(
         query, k_pool_layer, v_pool_layer, block_tables, output, scale, num_q_heads, num_kv_heads,
         head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, table_stride,
-        partial_workspace, num_splits);
+        partial_workspace, num_splits, nullptr);
     dim3 cgrid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(batch));
     attention_splitkv_combine_batch_kernel<<<cgrid, 128, 0, stream>>>(partial_workspace, output,
                                                                       head_dim, num_splits);
+}
+
+void attention_decode_paged_splitkv_batch_fused(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, float scale, int batch, int num_q_heads, int num_kv_heads, int head_dim,
+    const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
+    int table_stride, float *partial_workspace, unsigned int *combine_counters, int num_splits,
+    cudaStream_t stream) {
+    if (!query || !k_pool_layer || !v_pool_layer || !block_tables || !output ||
+        !device_visible_tokens || !partial_workspace || !combine_counters || batch <= 0 ||
+        num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 || block_size <= 0 ||
+        max_num_blocks <= 0 || table_stride <= 0 || num_splits < 1 || num_splits > 65535)
+        return;
+    AttentionSmemLayout layout{head_dim};
+    const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
+                               static_cast<size_t>(head_dim) * sizeof(half);
+    dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
+              static_cast<unsigned>(batch));
+    attention_decode_paged_splitkv_batch_kernel<true><<<grid, 128, shared_size, stream>>>(
+        query, k_pool_layer, v_pool_layer, block_tables, output, scale, num_q_heads, num_kv_heads,
+        head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, table_stride,
+        partial_workspace, num_splits, combine_counters);
 }
 
 void attention_decode_splitkv(const half *query, const half *k_cache, const half *v_cache,
@@ -799,11 +868,33 @@ void attention_decode_splitkv(const half *query, const half *k_cache, const half
     const size_t        shared_size = layout.total_bytes();
     dim3                grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
 
-    attention_decode_splitkv_kernel<<<grid, 128, shared_size, stream>>>(
+    attention_decode_splitkv_kernel<false><<<grid, 128, shared_size, stream>>>(
         query, k_cache, v_cache, output, scale, num_q_heads, num_kv_heads, device_visible_len,
-        head_dim, partial_workspace, num_splits);
+        head_dim, partial_workspace, num_splits, nullptr);
     attention_splitkv_combine_kernel<<<num_q_heads, 128, 0, stream>>>(partial_workspace, output,
                                                                       head_dim, num_splits);
+}
+
+void attention_decode_splitkv_fused(const half *query, const half *k_cache, const half *v_cache,
+                                    half *output, float scale, int num_q_heads, int num_kv_heads,
+                                    const int *device_visible_len, int head_dim,
+                                    float *partial_workspace, unsigned int *combine_counters,
+                                    int num_splits, cudaStream_t stream) {
+    if (num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 || device_visible_len == nullptr) {
+        return;
+    }
+    if (partial_workspace == nullptr || combine_counters == nullptr || num_splits < 1 ||
+        num_splits > 65535) {
+        return;
+    }
+
+    AttentionSmemLayout layout{head_dim};
+    const size_t        shared_size = layout.total_bytes();
+    dim3                grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
+
+    attention_decode_splitkv_kernel<true><<<grid, 128, shared_size, stream>>>(
+        query, k_cache, v_cache, output, scale, num_q_heads, num_kv_heads, device_visible_len,
+        head_dim, partial_workspace, num_splits, combine_counters);
 }
 
 void attention_decode_paged_splitkv(const half *query, const half *k_pool_layer,
@@ -829,12 +920,42 @@ void attention_decode_paged_splitkv(const half *query, const half *k_pool_layer,
                                static_cast<size_t>(head_dim) * sizeof(half);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
 
-    attention_decode_paged_splitkv_kernel<<<grid, 128, shared_size, stream>>>(
+    attention_decode_paged_splitkv_kernel<false><<<grid, 128, shared_size, stream>>>(
         query, k_pool_layer, v_pool_layer, block_table, output, scale, num_q_heads, num_kv_heads,
         head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, partial_workspace,
-        num_splits);
+        num_splits, nullptr);
     attention_splitkv_combine_kernel<<<num_q_heads, 128, 0, stream>>>(partial_workspace, output,
                                                                       head_dim, num_splits);
+}
+
+void attention_decode_paged_splitkv_fused(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_table,
+    half *output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
+    const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
+    float *partial_workspace, unsigned int *combine_counters, int num_splits,
+    cudaStream_t stream) {
+    if (query == nullptr || k_pool_layer == nullptr || v_pool_layer == nullptr ||
+        block_table == nullptr || output == nullptr || device_visible_tokens == nullptr) {
+        return;
+    }
+    if (num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 || block_size <= 0 ||
+        max_num_blocks <= 0) {
+        return;
+    }
+    if (partial_workspace == nullptr || combine_counters == nullptr || num_splits < 1 ||
+        num_splits > 65535) {
+        return;
+    }
+
+    AttentionSmemLayout layout{head_dim};
+    const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
+                               static_cast<size_t>(head_dim) * sizeof(half);
+    dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
+
+    attention_decode_paged_splitkv_kernel<true><<<grid, 128, shared_size, stream>>>(
+        query, k_pool_layer, v_pool_layer, block_table, output, scale, num_q_heads, num_kv_heads,
+        head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, partial_workspace,
+        num_splits, combine_counters);
 }
 
 // Prefill attention: full sequence with causal masking.
