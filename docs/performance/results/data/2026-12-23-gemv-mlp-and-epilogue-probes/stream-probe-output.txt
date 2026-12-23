@@ -1,0 +1,5 @@
+down-like rows (896w): 0.0085 ms  1 GB/s  (traffic 4.36 MB, warps 896)
+o-like rows (896w): 0.0066 ms  0 GB/s  (traffic 0.80 MB, warps 896)
+qkv-like rows (1152w): 0.0075 ms  0 GB/s  (traffic 1.03 MB, warps 1152)
+gateup-like rows (9728w): 0.0148 ms  1 GB/s  (traffic 8.72 MB, warps 9728)
+lmhead-like rows (152kw): 0.3337 ms  1 GB/s  (traffic 272.27 MB, warps 151936)

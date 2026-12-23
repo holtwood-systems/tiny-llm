@@ -1,0 +1,20 @@
+verify,q,bad_bits,124,of,896
+  q[384] ref 2d7e fused 2d66 (head 6 d 0)
+  q[385] ref 3b47 fused 3b57 (head 6 d 1)
+  q[386] ref b8ad fused b8b2 (head 6 d 2)
+  q[387] ref b6ce fused b6ea (head 6 d 3)
+  q[389] ref 38ca fused 38cc (head 6 d 5)
+  poolk row37 c0 ref 3cae fused 34a3
+  poolk row37 c1 ref 3e0a fused bc32
+  poolk row37 c2 ref 3ec2 fused 3168
+verify,pool_k,bad_bits,128,of,131072
+verify,pool_v,bad_bits,0,of,131072
+round,0,graph_chain3x24,0.0585ms,graph_fused1x24,0.0247,ratio,2.370
+round,1,graph_chain3x24,0.0588ms,graph_fused1x24,0.0248,ratio,2.373
+round,2,graph_chain3x24,0.0586ms,graph_fused1x24,0.0247,ratio,2.367
+round,3,graph_chain3x24,0.0586ms,graph_fused1x24,0.0248,ratio,2.358
+round,4,graph_chain3x24,0.0584ms,graph_fused1x24,0.0247,ratio,2.362
+round,5,graph_chain3x24,0.0588ms,graph_fused1x24,0.0249,ratio,2.360
+round,6,graph_chain3x24,0.0585ms,graph_fused1x24,0.0249,ratio,2.350
+round,7,graph_chain3x24,0.0585ms,graph_fused1x24,0.0249,ratio,2.345
+summary,graph_chain3x24,0.0585,graph_fused1x24,0.0249,meanratio,2.361,perlayer_save_us,1.40

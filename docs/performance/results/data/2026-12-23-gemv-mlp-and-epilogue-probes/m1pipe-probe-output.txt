@@ -1,0 +1,9 @@
+verify,down,pipe4,bad_bits,0,of,896
+verify,down,chunk4,bad_bits,0,of,896
+perf,down,base,0.0116ms,pipe2,0.0183,pipe4,0.0184,pipe8,0.0204,unroll4,0.0120,chunk4,0.0123,ratio4,0.653,ratioU,1.015,ratioC,1.016,bwbase,381GBps,floor_us,4.94
+verify,o,pipe4,bad_bits,0,of,896
+verify,o,chunk4,bad_bits,0,of,896
+perf,o,base,0.0062ms,pipe2,0.0072,pipe4,0.0063,pipe8,0.0064,unroll4,0.0064,chunk4,0.0068,ratio4,0.982,ratioU,1.020,ratioC,0.996,bwbase,132GBps,floor_us,0.91
+verify,qkv,pipe4,bad_bits,0,of,1152
+verify,qkv,chunk4,bad_bits,0,of,1152
+perf,qkv,base,0.0064ms,pipe2,0.0074,pipe4,0.0068,pipe8,0.0089,unroll4,0.0080,chunk4,0.0061,ratio4,0.998,ratioU,0.964,ratioC,0.995,bwbase,164GBps,floor_us,1.17

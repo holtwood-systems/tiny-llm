@@ -1,0 +1,1 @@
+-fmad=false recheck: same deterministic mismatch (123-124/896 q, same head-6 onset) - contraction ruled out, logic-level divergence confirmed
