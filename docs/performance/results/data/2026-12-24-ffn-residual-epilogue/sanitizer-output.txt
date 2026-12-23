@@ -1,0 +1,15 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.PermutedResidual*
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise (267 ms)
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming (0 ms)
+[----------] 2 tests from W8A16MatMulTest (268 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (268 ms total)
+[  PASSED  ] 2 tests.
+========= ERROR SUMMARY: 0 errors

@@ -1,0 +1,6 @@
+base_r0: kernels_per_step=[245] median_total_kernel_us=3383.048 median_attention_m1_us=78.909
+base_r1: kernels_per_step=[245] median_total_kernel_us=3383.724 median_attention_m1_us=79.344
+fused_r0: kernels_per_step=[221] median_total_kernel_us=3373.325 median_attention_m1_us=79.067
+fused_r1: kernels_per_step=[221] median_total_kernel_us=3355.720 median_attention_m1_us=79.728
+round0: base_down_m1_us=233.214 base_add_us=28.046 base_down_plus_add_us=261.274 fused_residual_us=235.123 segment_delta_us=-26.151 segment_ratio=1.111 total_kernel_delta_us=-9.723
+round1: base_down_m1_us=232.860 base_add_us=28.425 base_down_plus_add_us=261.395 fused_residual_us=234.430 segment_delta_us=-26.965 segment_ratio=1.115 total_kernel_delta_us=-28.003

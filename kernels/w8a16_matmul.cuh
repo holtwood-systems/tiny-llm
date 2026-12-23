@@ -67,6 +67,20 @@ void w8a16_matmul_permuted(const half *__restrict__ input,      // [M, K] FP16
                            half *__restrict__ output,           // [M, N] FP16
                            int M, int N, int K, int group_size, cudaStream_t stream = 0);
 
+// FFN down projection 的 residual epilogue 变体：语义等价于
+// w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden, tmp)。
+// GEMV 结果先按原契约 round 到 half，再以 fp32 加到 hidden 并 round 写回；
+// 成功时只更新 hidden，不写独立 output/scratch。仅支持 fast permuted small-M
+// 路径（M∈{1,2,4,8}、K%128==0、group_size%128==0、转置/置换指针齐全）；
+// 不支持时返回 false，调用方必须回退原 matmul + add 链。
+bool w8a16_matmul_permuted_residual(const half *__restrict__ input,    // [M, K] FP16
+                                    const int8_t *__restrict__ weight, // [K, N] INT8
+                                    const half *__restrict__ scales,   // [K/group_size, N] FP16
+                                    const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）
+                                    const half *__restrict__ scales_t, // [N, K/group_size] FP16
+                                    half *__restrict__ hidden,         // [M, N] FP16 in/out
+                                    int M, int N, int K, int group_size, cudaStream_t stream = 0);
+
 // Reference implementation for testing (slower but correct)
 void w8a16_matmul_reference(const half *input, const int8_t *weight, const half *scales,
                             half *output, int M, int N, int K, int group_size,

@@ -1,0 +1,11 @@
+base_r0: kernel_counts=[245] final_checksum=10143092167174866767 step_checksums_unique=[4952952250420670809, 4953164456164915532]
+base_r1: kernel_counts=[245] final_checksum=10143092167174866767 step_checksums_unique=[4952952250420670809, 4953164456164915532]
+fused_r0: kernel_counts=[221] final_checksum=10143092167174866767 step_checksums_unique=[4952952250420670809, 4953164456164915532]
+fused_r1: kernel_counts=[221] final_checksum=10143092167174866767 step_checksums_unique=[4952952250420670809, 4953164456164915532]
+paired_step_checksums_equal True
+base_r0: median_total_kernel_duration_sum_us=3383.049
+base_r1: median_total_kernel_duration_sum_us=3383.724
+fused_r0: median_total_kernel_duration_sum_us=3373.325
+fused_r1: median_total_kernel_duration_sum_us=3355.720
+round0: total_delta_us=-9.723 pct=-0.287% base=3383.049 fused=3373.325
+round1: total_delta_us=-28.003 pct=-0.828% base=3383.724 fused=3355.720

@@ -531,6 +531,58 @@ __global__ void w8a16_matmul_m1_permuted_kernel(const half *__restrict__ input,
     }
 }
 
+// FFN down projection residual epilogue：保持与 smallm/permuted kernel 相同的
+// lane-k 子集、累加顺序和 warp 树归约。输出元素先按原 matmul 契约 round 到
+// half，再按 add_inplace 契约读取 hidden、fp32 相加并 round 写回。每个输出
+// 元素仍由同一个 warp 的 lane0 完整拥有，无跨线程依赖。
+template <int MVAL>
+__global__ void w8a16_matmul_smallm_permuted_residual_kernel(const half *__restrict__ input,
+                                                             const int8_t *__restrict__ weight_p,
+                                                             const half *__restrict__ scales_t,
+                                                             half *__restrict__ hidden, int N,
+                                                             int K, int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float     acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m)
+        acc[m] = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        const int      k0 = lane + 128 * g;
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int   k = k0 + 32 * j;
+            const float w = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+#pragma unroll
+            for (int m = 0; m < MVAL; ++m) {
+                acc[m] += __half2float(input[(size_t)m * K + k]) * w;
+            }
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) {
+            const size_t idx = static_cast<size_t>(m) * N + col;
+            const half   projected = __float2half(sum);
+            const float  updated = __fadd_rn(__half2float(hidden[idx]), __half2float(projected));
+            hidden[idx] = __float2half(updated);
+        }
+    }
+}
+
 struct W8A16SmallMOperand {
     const int8_t *weight_t;
     const half   *scales_t;
@@ -900,6 +952,43 @@ void w8a16_matmul_permuted(const half *input, const int8_t *weight, const half *
     // 生产不存在（loader 恒 128）；强制非转置路径保证正确性。
     w8a16_matmul(input, weight, scales, /*weight_t=*/nullptr, /*scales_t=*/nullptr, output, M, N, K,
                  group_size, stream);
+}
+
+bool w8a16_matmul_permuted_residual(const half *input, const int8_t *weight, const half *scales,
+                                    const int8_t *weight_t, const half *scales_t, half *hidden,
+                                    int M, int N, int K, int group_size, cudaStream_t stream) {
+    if (input == nullptr || weight == nullptr || scales == nullptr || weight_t == nullptr ||
+        scales_t == nullptr || hidden == nullptr || M <= 0 || N <= 0 || K <= 0 || group_size <= 0 ||
+        g_force_reference) {
+        return false;
+    }
+    if ((K % 128) != 0 || (group_size % 128) != 0) {
+        return false;
+    }
+
+    constexpr int WARPS_PER_BLOCK = 4;
+    dim3          block(WARPS_PER_BLOCK * 32);
+    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    switch (M) {
+    case 1:
+        w8a16_matmul_smallm_permuted_residual_kernel<1>
+            <<<grid, block, 0, stream>>>(input, weight_t, scales_t, hidden, N, K, group_size);
+        return true;
+    case 2:
+        w8a16_matmul_smallm_permuted_residual_kernel<2>
+            <<<grid, block, 0, stream>>>(input, weight_t, scales_t, hidden, N, K, group_size);
+        return true;
+    case 4:
+        w8a16_matmul_smallm_permuted_residual_kernel<4>
+            <<<grid, block, 0, stream>>>(input, weight_t, scales_t, hidden, N, K, group_size);
+        return true;
+    case 8:
+        w8a16_matmul_smallm_permuted_residual_kernel<8>
+            <<<grid, block, 0, stream>>>(input, weight_t, scales_t, hidden, N, K, group_size);
+        return true;
+    default:
+        return false;
+    }
 }
 
 } // namespace kernels

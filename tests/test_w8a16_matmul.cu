@@ -1,3 +1,4 @@
+#include "elementwise.cuh"
 #include "tiny_llm/cuda_utils.h"
 #include "transpose_weights.cuh"
 #include "w8a16_matmul.cuh"
@@ -1063,6 +1064,110 @@ TEST_F(W8A16MatMulTest, PermutedFastPathBitwiseMatchesScalarDispatch) {
     expectPermutedBitwiseMatches(8, 512, 256, 128);
     // gs%128==0 的大组（gs=256）：向量路径的 scale 同组论证边界
     expectPermutedBitwiseMatches(4, 896, 896, 256);
+}
+
+// residual epilogue（生产 down projection 形状）：语义必须与
+// w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden,tmp) 逐位一致。
+static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_size) {
+    int num_groups = (K + group_size - 1) / group_size;
+
+    std::mt19937                          gen_in(42 + M);
+    std::uniform_real_distribution<float> dist_in(-1.0f, 1.0f);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    for (auto &v : input)
+        v = __float2half(dist_in(gen_in));
+
+    std::mt19937                       gen_w(123 + M);
+    std::uniform_int_distribution<int> dist_w(-127, 127);
+    std::vector<int8_t>                weight(static_cast<size_t>(K) * N);
+    for (auto &v : weight)
+        v = static_cast<int8_t>(dist_w(gen_w));
+
+    std::mt19937                          gen_s(456 + M);
+    std::uniform_real_distribution<float> dist_s(0.001f, 0.1f);
+    std::vector<half>                     scales(static_cast<size_t>(num_groups) * N);
+    for (auto &v : scales)
+        v = __float2half(dist_s(gen_s));
+
+    std::mt19937                          gen_h(789 + M);
+    std::uniform_real_distribution<float> dist_h(-0.5f, 0.5f);
+    std::vector<half>                     hidden0(static_cast<size_t>(M) * N);
+    for (auto &v : hidden0)
+        v = __float2half(dist_h(gen_h));
+
+    std::vector<int8_t> weight_p = permuteWeightT(weight, N, K);
+    std::vector<half>   scales_t(static_cast<size_t>(N) * num_groups);
+    for (int n = 0; n < N; ++n)
+        for (int g = 0; g < num_groups; ++g)
+            scales_t[static_cast<size_t>(n) * num_groups + g] =
+                scales[static_cast<size_t>(g) * N + n];
+
+    DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<int8_t> d_weight(K * N);
+    DeviceBuffer<half>   d_scales(num_groups * N);
+    DeviceBuffer<int8_t> d_weight_p(N * K);
+    DeviceBuffer<half>   d_scales_t(N * num_groups);
+    DeviceBuffer<half>   d_tmp(M * N);
+    DeviceBuffer<half>   d_hidden_ref(M * N);
+    DeviceBuffer<half>   d_hidden_fused(M * N);
+
+    d_input.copyFromHost(input.data(), M * K);
+    d_weight.copyFromHost(weight.data(), K * N);
+    d_scales.copyFromHost(scales.data(), num_groups * N);
+    d_weight_p.copyFromHost(weight_p.data(), N * K);
+    d_scales_t.copyFromHost(scales_t.data(), N * num_groups);
+    d_hidden_ref.copyFromHost(hidden0.data(), M * N);
+    d_hidden_fused.copyFromHost(hidden0.data(), M * N);
+
+    w8a16_matmul_permuted(d_input.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
+                          d_scales_t.data(), d_tmp.data(), M, N, K, group_size);
+    add_inplace(d_hidden_ref.data(), d_tmp.data(), M * N);
+    ASSERT_TRUE(w8a16_matmul_permuted_residual(d_input.data(), d_weight.data(), d_scales.data(),
+                                               d_weight_p.data(), d_scales_t.data(),
+                                               d_hidden_fused.data(), M, N, K, group_size));
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    std::vector<half> ref(M * N), fused(M * N);
+    d_hidden_ref.copyToHost(ref.data(), M * N);
+    d_hidden_fused.copyToHost(fused.data(), M * N);
+    cudaDeviceSynchronize();
+
+    int mismatches = 0;
+    for (size_t i = 0; i < ref.size(); ++i) {
+        if (memcmp(&ref[i], &fused[i], sizeof(half)) != 0) {
+            if (mismatches < 4)
+                ADD_FAILURE() << "residual bitwise mismatch at idx " << i << " (M=" << M
+                              << ",N=" << N << ",K=" << K << "): ref=" << __half2float(ref[i])
+                              << " fused=" << __half2float(fused[i]);
+            ++mismatches;
+        }
+    }
+    EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K;
+}
+
+TEST_F(W8A16MatMulTest, PermutedResidualEpilogueMatchesMatmulAddBitwise) {
+    for (int M : {1, 2, 4, 8}) {
+        expectPermutedResidualBitwiseMatches(M, 896, 4864, 128);
+    }
+    expectPermutedResidualBitwiseMatches(8, 512, 256, 128);
+    expectPermutedResidualBitwiseMatches(4, 896, 896, 256);
+}
+
+TEST_F(W8A16MatMulTest, PermutedResidualEpilogueRejectsNonConforming) {
+    constexpr int        K = 256, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(3 * K), scales(N * (K / group_size)), hidden(3 * N);
+    DeviceBuffer<int8_t> weight(K * N), weight_p(N * K);
+
+    EXPECT_FALSE(w8a16_matmul_permuted_residual(input.data(), weight.data(), scales.data(),
+                                                weight_p.data(), scales.data(), hidden.data(), 3, N,
+                                                K, group_size));
+    EXPECT_FALSE(w8a16_matmul_permuted_residual(input.data(), weight.data(), scales.data(),
+                                                weight_p.data(), scales.data(), hidden.data(), 1, N,
+                                                K, 64));
+    EXPECT_FALSE(w8a16_matmul_permuted_residual(input.data(), weight.data(), scales.data(),
+                                                weight_p.data(), scales.data(), hidden.data(), 1, N,
+                                                96, group_size));
 }
 
 TEST_F(W8A16MatMulTest, PermutedEntryNonConformingFallsBack) {

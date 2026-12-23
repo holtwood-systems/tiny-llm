@@ -376,8 +376,7 @@ Result<void> TransformerLayer::forwardPaged(half *hidden_states, const PagedKVCa
                                  config_.rms_norm_eps, stream);
 
     // FFN sublayer with residual: x = x + ffn(rms_norm(x))
-    feedForward(ws_->norm_output, ws_->ffn_output, num_tokens, stream);
-    kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * config_.hidden_dim, stream);
+    feedForwardResidual(ws_->norm_output, hidden_states, num_tokens, stream);
 
     return Result<void>::ok();
 }
@@ -576,8 +575,7 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
                                  ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps, stream);
 
     // FFN sublayer：x = x + ffn(rms_norm(x))
-    feedForward(ws_->norm_output, ws_->ffn_output, batch, stream);
-    kernels::add_inplace(hidden_states, ws_->ffn_output, batch * hidden_dim, stream);
+    feedForwardResidual(ws_->norm_output, hidden_states, batch, stream);
 
     return Result<void>::ok();
 }
@@ -600,8 +598,7 @@ Result<void> TransformerLayer::runLayer(half *hidden_states, KVCacheManager &kv_
                                  stream);
 
     // FFN sublayer with residual: x = x + ffn(rms_norm(x))
-    feedForward(ws_->norm_output, ws_->ffn_output, num_tokens, stream);
-    kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * hidden_dim, stream);
+    feedForwardResidual(ws_->norm_output, hidden_states, num_tokens, stream);
 
     return Result<void>::ok();
 }
@@ -880,6 +877,28 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
 
 void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
                                    cudaStream_t stream) {
+    feedForwardPreDown(x, num_tokens, stream);
+    feedForwardDown(output, num_tokens, stream);
+}
+
+void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, int num_tokens,
+                                           cudaStream_t stream) {
+    feedForwardPreDown(x, num_tokens, stream);
+
+    const int hidden_dim = config_.hidden_dim;
+    const int intermediate_dim = config_.intermediate_dim;
+    if (kernels::w8a16_matmul_permuted_residual(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales,
+                                                weights_.w2.data_t, weights_.w2.scales_t,
+                                                hidden_states, num_tokens, hidden_dim,
+                                                intermediate_dim, weights_.w2.group_size, stream)) {
+        return;
+    }
+
+    feedForwardDown(ws_->ffn_output, num_tokens, stream);
+    kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * hidden_dim, stream);
+}
+
+void TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream) {
     int hidden_dim = config_.hidden_dim;
     int intermediate_dim = config_.intermediate_dim;
     // 修复：group_size 各用各的（同 attention() 内说明）
@@ -905,6 +924,11 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
 
     // SiLU activation and element-wise multiply
     kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);
+}
+
+void TransformerLayer::feedForwardDown(half *output, int num_tokens, cudaStream_t stream) {
+    const int hidden_dim = config_.hidden_dim;
+    const int intermediate_dim = config_.intermediate_dim;
 
     // Down projection: [num_tokens, intermediate_dim] @ [intermediate_dim,
     // hidden_dim]

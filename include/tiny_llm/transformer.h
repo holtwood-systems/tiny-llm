@@ -136,6 +136,15 @@ class TransformerLayer {
     // Feed-forward network sublayer (SwiGLU)
     void feedForward(const half *x, half *output, int num_tokens, cudaStream_t stream);
 
+    // FFN + residual：decode fast path 可把 down projection 的 residual epilogue
+    // 直接写回 hidden；不支持时回退 feedForward + add_inplace 原链。
+    void feedForwardResidual(const half *x, half *hidden_states, int num_tokens,
+                             cudaStream_t stream);
+
+    // feedForward 内部拆分：pre-down 完成 gate/up 投影与 SiLU-mul，down 完成 w2 投影。
+    void feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream);
+    void feedForwardDown(half *output, int num_tokens, cudaStream_t stream);
+
     // RMSNorm helper
     void rmsNorm(const half *x, const half *weight, half *output, int num_tokens,
                  cudaStream_t stream);
