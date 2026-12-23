@@ -1,0 +1,39 @@
+Tiny-LLM Inference Engine
+=========================
+GPU: NVIDIA GeForce RTX 5070 Ti
+Compute Capability: 12.0
+Total Memory: 16275 MB
+SM Count: 70
+Free Memory: 15009 MB
+[2026-12-24 01:25:09.503] [info] [269342] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 01:25:09.503] [info] [269342] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 01:25:09.528] [info] [269342] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 01:25:09.528] [info] [269342] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 01:25:09.558] [info] [269342] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 01:25:09.558] [info] [269342] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 01:25:09.558] [info] [269342] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 01:25:09.558] [info] [269342] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 01:25:09.581] [info] [269342] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 01:25:09.581] [info] [269342] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 01:25:09.581] [info] [269342] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 01:25:18.229] [info] [269342] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-12-24 01:25:18.284] [info] [269342] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+Prompt: "Hello, how are you?" -> 6 tokens
+[2026-12-24 01:25:18.284] [info] [269342] Starting generation: prompt_tokens=6, max_new_tokens=64
+[2026-12-24 01:25:18.348] [info] [269342] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 01:25:18.451] [info] [269342] Generation completed: tokens=64, prefill=57.82ms, decode=108.27ms, tps=591.11
+
+--- Generated text ---
+ I'm a beginner in Python and I'm trying to create a program that can read a text file and count the number of words in it. Can you help me with that? Of course! Here's a Python program that can help you with that:
+
+```python
+def count_words(file_name):
+    try:
+       
+
+--- Stats ---
+Prompt tokens:    6
+Generated tokens: 64
+Prefill time:     57.8185 ms
+Decode time:      108.27 ms
+Decode throughput: 591.114 tok/s

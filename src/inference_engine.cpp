@@ -30,6 +30,8 @@ std::mt19937 &samplingRng(unsigned seed) {
     return gen;
 }
 
+const char *currentAttnSplitKvEnv() { return std::getenv("TLLM_ATTN_SPLITKV"); }
+
 // Sample an index from an already-normalized probability vector using the
 // cumulative-distribution method (O(log n) after O(n) prefix sums).  This
 // avoids the expensive std::discrete_distribution constructor.
@@ -485,6 +487,26 @@ Result<int> InferenceEngine::decodeStep(int seq_id, int position, int token_id,
     rope_pos_.copyFromHost(&rope_pos_host_, 1, stream_);
     kv_cache_->setAppendPos(kv_cache_->getSeqLen(seq_id), stream_);
 
+    // continuous attention 的 split-KV launch 形状会被 graph 固化。replay 前核对
+    // capture 时的原始 env 字符串；变化则销毁旧 graph，让本步先走直接执行并按
+    // 当前 env 重录。否则运行中显式 rollback 或注入非法值会被旧 graph 静默吞掉。
+    const char *attn_splitkv_env = currentAttnSplitKvEnv();
+    const bool  attn_splitkv_env_changed = (attn_splitkv_env == nullptr)
+                                               ? !decode_graph_attn_splitkv_env_.empty()
+                                               : decode_graph_attn_splitkv_env_ != attn_splitkv_env;
+    if (cuda_graphs_enabled_ && graph_captured_ && attn_splitkv_env_changed) {
+        ++decode_graph_invalidations_for_testing_;
+        if (decode_graph_exec_) {
+            cudaGraphExecDestroy(decode_graph_exec_);
+            decode_graph_exec_ = nullptr;
+        }
+        if (decode_graph_) {
+            cudaGraphDestroy(decode_graph_);
+            decode_graph_ = nullptr;
+        }
+        graph_captured_ = false;
+    }
+
     if (cuda_graphs_enabled_ && graph_captured_) {
         // 已捕获：重放 graph（第 2 步起）。
         // R11: 重放不经过 forward 的 host 校验路径，这里补齐容量检查，
@@ -553,6 +575,7 @@ Result<int> InferenceEngine::decodeStep(int seq_id, int position, int token_id,
                 cuda_graphs_enabled_ = false;
             } else {
                 graph_captured_ = true;
+                decode_graph_attn_splitkv_env_ = attn_splitkv_env ? attn_splitkv_env : "";
                 TLLM_INFO("CUDA Graphs: decode graph captured & instantiated");
             }
         } else {

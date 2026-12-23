@@ -1,0 +1,17 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvTest.SplitMatchesIndependentOracle:SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager:SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from SplitKvTest
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (273 ms)
+[ RUN      ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[       OK ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits (2 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (7 ms)
+[----------] 3 tests from SplitKvTest (283 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (283 ms total)
+[  PASSED  ] 3 tests.
+========= ERROR SUMMARY: 0 errors

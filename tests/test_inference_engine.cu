@@ -13,9 +13,38 @@
 // std::function compatibility issues during CI builds.
 // #include <rapidcheck/gtest.h>
 #include <set>
+#include <string>
 #include <vector>
 
 using namespace tiny_llm;
+
+namespace {
+
+class ScopedEnvRestore {
+  public:
+    explicit ScopedEnvRestore(const char *name) : name_(name) {
+        if (const char *old = std::getenv(name)) {
+            had_value_ = true;
+            old_value_ = old;
+        }
+    }
+    ~ScopedEnvRestore() {
+        if (had_value_) {
+            setenv(name_.c_str(), old_value_.c_str(), 1);
+        } else {
+            unsetenv(name_.c_str());
+        }
+    }
+    void set(const char *value) { setenv(name_.c_str(), value, 1); }
+    void unset() { unsetenv(name_.c_str()); }
+
+  private:
+    std::string name_;
+    std::string old_value_;
+    bool        had_value_ = false;
+};
+
+} // namespace
 
 // Helper class for InferenceEngine tests (CPU-based sampling tests)
 class InferenceEngineTest : public ::testing::Test {
@@ -473,6 +502,81 @@ TEST_F(InferenceEngineTest, CudaGraphsGenerateMatchesNonGraph) {
             << "token " << i << " differs: non-graph=" << tokens_off.value()[i]
             << " graph=" << tokens_on.value()[i];
     }
+}
+
+// continuous split-KV 的 launch grid 会被 CUDA Graph 固化；TLLM_ATTN_SPLITKV
+// 在同一 engine 生命周期内变化时，必须销毁旧 graph 并按当前 env 重录。
+TEST_F(InferenceEngineTest, AttnSplitKvEnvChangeInvalidatesDecodeGraph) {
+    const char *path = std::getenv("TLLM_GGUF_TEST_MODEL");
+    if (path == nullptr) {
+        GTEST_SKIP() << "set TLLM_GGUF_TEST_MODEL to a GGUF file to enable";
+    }
+    int         device_count = 0;
+    cudaError_t cuda_err = cudaGetDeviceCount(&device_count);
+    if (cuda_err != cudaSuccess || device_count == 0) {
+        GTEST_SKIP() << "No CUDA device available";
+    }
+
+    tiny_llm::GGUFParser parser(path);
+    auto                 parse_result = parser.parse();
+    ASSERT_TRUE(parse_result.isOk()) << parse_result.error();
+    auto config_result = parser.extractModelConfig();
+    ASSERT_TRUE(config_result.isOk()) << config_result.error();
+    const auto &config = config_result.value();
+
+    ScopedEnvRestore split_env("TLLM_ATTN_SPLITKV");
+    split_env.set("1");
+    setenv("TLLM_CUDA_GRAPHS", "1", 1);
+    auto engine_result = tiny_llm::InferenceEngine::load(path, config);
+    unsetenv("TLLM_CUDA_GRAPHS");
+    ASSERT_TRUE(engine_result.isOk()) << engine_result.error();
+    auto &engine = *engine_result.value();
+    ASSERT_TRUE(engine.cudaGraphsEnabled());
+
+    const std::vector<int>     prompt = {9707, 11, 1246, 525, 498, 30};
+    tiny_llm::GenerationConfig gen_config;
+    gen_config.max_new_tokens = 8;
+    gen_config.do_sample = false;
+
+    auto first = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(first.isOk()) << first.error();
+    ASSERT_TRUE(engine.cudaGraphCaptured());
+    ASSERT_GT(first.value().size(), 2u) << "测试需要多个 decode step 才能覆盖 graph replay";
+    const size_t initial_invalidations = engine.debugDecodeGraphInvalidationsForTesting();
+
+    split_env.set("8");
+    auto second = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(second.isOk()) << second.error();
+    EXPECT_TRUE(engine.cudaGraphCaptured());
+    EXPECT_EQ(engine.debugDecodeGraphInvalidationsForTesting(), initial_invalidations + 1)
+        << "split env 从 1 改为 8 后必须销毁重录，不得重放旧 grid";
+
+    split_env.unset();
+    auto third = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(third.isOk()) << third.error();
+    EXPECT_TRUE(engine.cudaGraphCaptured());
+    EXPECT_EQ(engine.debugDecodeGraphInvalidationsForTesting(), initial_invalidations + 2)
+        << "split env 从显式 8 回到未设置默认值后必须再次销毁重录";
+
+    auto fourth = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(fourth.isOk()) << fourth.error();
+    EXPECT_EQ(engine.debugDecodeGraphInvalidationsForTesting(), initial_invalidations + 2)
+        << "env 未变化时不得重复销毁 graph";
+
+    split_env.set("abc");
+    auto invalid = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(invalid.isErr()) << "非法 split env 不得被 stale graph replay 吞掉";
+    EXPECT_NE(invalid.error().find("TLLM_ATTN_SPLITKV"), std::string::npos) << invalid.error();
+    EXPECT_EQ(engine.debugDecodeGraphInvalidationsForTesting(), initial_invalidations + 3)
+        << "从有效值改为非法值也必须先销毁旧 graph";
+    EXPECT_FALSE(engine.cudaGraphCaptured());
+
+    split_env.unset();
+    auto recovered = engine.generate(prompt, gen_config);
+    ASSERT_TRUE(recovered.isOk()) << recovered.error();
+    EXPECT_TRUE(engine.cudaGraphCaptured());
+    EXPECT_EQ(engine.debugDecodeGraphInvalidationsForTesting(), initial_invalidations + 3)
+        << "非法值直接执行失败后没有旧 graph 可销毁；恢复默认值只应重新捕获";
 }
 
 // 任务 4.1：超长输入失败路径。prompt + max_new_tokens 超过 max_seq_len 时，

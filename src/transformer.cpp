@@ -706,8 +706,20 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
         // visible via getSeqLen() until the caller advances once after all layers.
         // visible_len 由 device 端 int 提供（CUDA Graph 重放前置条件），
         // 其值在 decodeStep 中设为 current_seq_len + 1。
-        kernels::attention_decode(ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale, num_heads,
-                                  num_kv_heads, decode_len, head_dim, stream);
+        // continuous 默认与 paged direct 一样使用 split-KV=8；显式 0/1 回退单遍。
+        const auto split_result = resolveAttnSplitKv(8);
+        if (split_result.isErr()) {
+            TLLM_ERROR("attention: {}", split_result.error());
+            return Result<void>::err(split_result.error());
+        }
+        if (split_result.value() > 1) {
+            kernels::attention_decode_splitkv(ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale,
+                                              num_heads, num_kv_heads, decode_len, head_dim,
+                                              ws_->attn_partial, split_result.value(), stream);
+        } else {
+            kernels::attention_decode(ws_->q_buf, k_cache, v_cache, ws_->attn_buf, scale, num_heads,
+                                      num_kv_heads, decode_len, head_dim, stream);
+        }
     } else {
         // Prefill: full attention with causal mask over the current token batch.
         // 注意：单 token prefill（seq_len==1）也会走到这里（decode_len 为

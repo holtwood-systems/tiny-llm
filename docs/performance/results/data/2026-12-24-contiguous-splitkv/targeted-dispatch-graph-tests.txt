@@ -1,0 +1,18 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+    Start  14: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+1/6 Test  #14: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials .................   Passed    0.21 sec
+    Start  15: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+2/6 Test  #15: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial ..........   Passed    0.15 sec
+    Start  16: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+3/6 Test  #16: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly .......................   Passed    0.15 sec
+    Start  17: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+4/6 Test  #17: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...   Passed    0.16 sec
+    Start  18: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+5/6 Test  #18: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill ..........................   Passed    0.33 sec
+    Start 124: InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph
+6/6 Test #124: InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph .....................   Passed    9.28 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =  10.28 sec

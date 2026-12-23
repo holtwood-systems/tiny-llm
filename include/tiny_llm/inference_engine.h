@@ -39,6 +39,11 @@ class InferenceEngine {
     bool cudaGraphsEnabled() const { return cuda_graphs_enabled_; }
     bool cudaGraphCaptured() const { return graph_captured_; }
 
+    // 测试诊断：decode graph 因 launch-shape 相关 env 变化而被销毁重录的次数。
+    size_t debugDecodeGraphInvalidationsForTesting() const {
+        return decode_graph_invalidations_for_testing_;
+    }
+
     // Reset statistics
     void resetStats() { stats_ = GenerationStats{}; }
 
@@ -131,6 +136,9 @@ class InferenceEngine {
     bool            graph_captured_ = false;
     cudaGraph_t     decode_graph_ = nullptr;
     cudaGraphExec_t decode_graph_exec_ = nullptr;
+    // capture 时的 TLLM_ATTN_SPLITKV 原始字符串；replay 前核对，变化则销毁重录。
+    std::string decode_graph_attn_splitkv_env_;
+    size_t      decode_graph_invalidations_for_testing_ = 0;
 
     // 任务 3.2：decode 的 device 序列（embed + 24 层 forward + finalNorm +
     // computeLogits），graph 捕获/直接执行共用同一函数保证路径一致。

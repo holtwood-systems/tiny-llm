@@ -1,0 +1,30 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = ContiguousSplitKvDispatchTest.*:SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous:SplitKvTest.CudaGraphReplayMatchesEagerWhenVisibleLenChanges
+[==========] Running 6 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (395 ms)
+[----------] 1 test from SplitKvTest (395 ms total)
+
+[----------] 5 tests from ContiguousSplitKvDispatchTest
+[ RUN      ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials (33 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+[       OK ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial (35 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 01:12:45.812] [error] [267070] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 01:12:45.820] [error] [267070] attention: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 01:12:45.828] [error] [267070] attention: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 01:12:45.836] [error] [267070] attention: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly (31 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (17 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill (14 ms)
+[----------] 5 tests from ContiguousSplitKvDispatchTest (131 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 2 test suites ran. (526 ms total)
+[  PASSED  ] 6 tests.
+========= ERROR SUMMARY: 0 errors

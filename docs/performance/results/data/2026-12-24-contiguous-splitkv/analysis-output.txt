@@ -1,0 +1,51 @@
+
+[cuda-graph-attention-microbench]
+visible,single_us,split4_us,split8_us,split16_us,ratio8,ratio16,max_bad_bits8
+32,5.470,4.099,4.715,5.974,1.160,0.916,0
+64,6.643,4.184,4.698,5.641,1.414,1.178,0
+96,8.795,4.610,4.871,5.809,1.806,1.514,2
+128,10.985,5.038,5.146,5.964,2.134,1.842,1
+192,16.525,5.897,5.634,6.145,2.933,2.689,1
+256,20.861,6.743,6.056,6.408,3.444,3.256,1
+384,31.304,8.589,7.205,6.915,4.345,4.527,1
+448,36.545,9.497,7.473,7.084,4.891,5.159,1
+512,41.496,10.410,7.774,7.343,5.338,5.651,1
+768,60.631,14.768,9.570,8.365,6.336,7.248,2
+1024,80.567,18.260,11.529,9.492,6.988,8.488,2
+1536,120.377,26.187,16.216,11.618,7.423,10.361,0
+2048,161.962,35.320,20.719,14.296,7.817,11.330,0
+[ffi-cupti-attribution]
+single_r0: kernels_per_step=[221] median_total_kernel_us=3365.265 median_attention_kernel_us=2090.417
+single_r1: kernels_per_step=[221] median_total_kernel_us=3375.761 median_attention_kernel_us=2109.850
+split8_r0: kernels_per_step=[245] median_total_kernel_us=1595.745 median_attention_kernel_us=334.911
+  split8_breakdown_us: partial=274.440 combine=59.573
+split8_r1: kernels_per_step=[245] median_total_kernel_us=1594.640 median_attention_kernel_us=333.501
+  split8_breakdown_us: partial=273.660 combine=59.569
+round0: attention 2090.417->334.911 us/step ratio=6.242x; total_kernel 3365.265->1595.745 us/step delta=-1769.520 (-52.58%)
+round1: attention 2109.850->333.501 us/step ratio=6.326x; total_kernel 3375.761->1594.640 us/step delta=-1781.120 (-52.76%)
+final_checksums: single=['10143092167174866767', '10143092167174866767'] split8=['10143092167174866767', '10143092167174866767']
+eager_wall_median_ms (CUPTI tracing active, diagnostic only): single_r0=3.873; single_r1=3.960; split8_r0=2.592; split8_r1=3.022
+
+[production-tinybench-paired]
+short: prompt_tokens=[1] max_tokens=64 rounds=4
+  round0: base_p50=1.685400ms split8_p50=1.608580ms delta=-4.56% base_mean=1.690790 split8_mean=1.610220
+  round1: base_p50=1.729520ms split8_p50=1.615560ms delta=-6.59% base_mean=1.728570 split8_mean=1.620440
+  round2: base_p50=1.711890ms split8_p50=1.645980ms delta=-3.85% base_mean=1.715680 split8_mean=1.650970
+  round3: base_p50=1.698150ms split8_p50=1.622620ms delta=-4.45% base_mean=1.694910 split8_mean=1.625400
+  median_p50_delta=-4.50% range=-6.59%..-3.85%
+long: prompt_tokens=[449] max_tokens=64 rounds=4
+  round0: base_p50=3.694890ms split8_p50=1.807230ms delta=-51.09% base_mean=3.706420 split8_mean=1.818650
+  round1: base_p50=3.724800ms split8_p50=1.843440ms delta=-50.51% base_mean=3.727560 split8_mean=1.840540
+  round2: base_p50=3.724010ms split8_p50=1.816860ms delta=-51.21% base_mean=3.740120 split8_mean=1.810800
+  round3: base_p50=3.684880ms split8_p50=1.783980ms delta=-51.59% base_mean=3.685240 split8_mean=1.783260
+  median_p50_delta=-51.15% range=-51.59%..-50.51%
+short split sweep (same split8 binary, env override):
+  split1: p50=[1.7334, 1.67247] mean_of_means=1.703060
+  split4: p50=[1.62262, 1.5797] mean_of_means=1.605710
+  split8: p50=[1.59763, 1.59243] mean_of_means=1.597105
+  split16: p50=[1.62395, 1.61784] mean_of_means=1.622295
+long split sweep (same split8 binary, env override):
+  split1: p50=[3.7918, 3.77932] mean_of_means=3.777065
+  split4: p50=[1.99285, 1.9751] mean_of_means=1.992150
+  split8: p50=[1.84027, 1.80978] mean_of_means=1.826595
+  split16: p50=[1.76799, 1.74222] mean_of_means=1.766150

@@ -20,7 +20,7 @@ paged decode 默认仍是 legacy gather + 单遍 attention。RTX 5070 Ti 与 RTX
 ## Consequences
 
 - **收益**：默认 paged decode 同时消除 gather 并利用 split-KV 并行化长窗口；RTX 4090 kernel sweep 中相对 legacy 单遍约 1.37×–4.83×。
-- **代价**：split>1 改变 fp32 归约顺序，不承诺与旧单遍逐位相同；已有 oracle 容差门禁为 2e-3，实测最大约 6.1e-05。prefill 与 strategy 2 连续 KV 不受影响。显式 `TLLM_PAGED_ATTENTION=legacy` 可单点回退到旧寻址与旧单遍默认值。
+- **代价**：split>1 改变 fp32 归约顺序，不承诺与旧单遍逐位相同；已有 oracle 容差门禁为 2e-3，实测最大约 6.1e-05。prefill 不受影响。strategy 2 连续 KV 初始不受影响，后续已由 [continuous split-KV 默认](2026-12-24-contiguous-splitkv-default.md) 接入同一 split 语义。显式 `TLLM_PAGED_ATTENTION=legacy` 可单点回退到旧寻址与旧单遍默认值。
 
 ## Verification
 
