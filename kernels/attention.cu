@@ -168,8 +168,8 @@ __device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_p
     return score;
 }
 
-// 共享的 decode online-softmax 循环。累加顺序、__expf 与 final normalize 与抽取前
-// 逐字相同。
+// 共享的 decode online-softmax 循环。累加顺序、online rescale 与 final normalize 与
+// 抽取前逐字相同。
 //
 // TLLM-ATTN-SPLITKV：新增 [begin, end) 段范围与编译期 kFinalize 开关。
 //   kFinalize = true  → 归一化后写 output。begin = 0 / end = visible_len 时与抽取前**逐字相同**；
@@ -223,7 +223,14 @@ decode_online_softmax_range(const half *q_smem, half *output, float *scores, flo
 
         float sum_tile = 0.0f;
         for (int i = tid; i < tile_size; i += nthreads) {
-            sum_tile += __expf(scores[i] - m_new);
+            const float weight = __expf(scores[i] - m_new);
+            if constexpr (kFinalize) {
+                // 单遍路径并行度低，重复 exp 会暴露为实测成本；写回 shared scores
+                // 让 sum 与 V 累加复用同一 fp32 weight。split partial 并行度更高，
+                // 实测共享存储成本抵不掉收益，保留下方原样重算（见决策笔记）。
+                scores[i] = weight;
+            }
+            sum_tile += weight;
         }
         sum_tile = block_reduce_sum_dyn(sum_tile, red, nthreads);
 
@@ -235,7 +242,13 @@ decode_online_softmax_range(const half *q_smem, half *output, float *scores, flo
             float partial = 0.0f;
             for (int i = 0; i < tile_size; ++i) {
                 const half *v_pos = rows.v_row(tile_start + i);
-                partial += __expf(scores[i] - m_new) * __half2float(v_pos[d]);
+                float       weight = 0.0f;
+                if constexpr (kFinalize) {
+                    weight = scores[i];
+                } else {
+                    weight = __expf(scores[i] - m_new);
+                }
+                partial += weight * __half2float(v_pos[d]);
             }
             out_acc[d] = out_acc[d] * old_rescale + partial;
         }
@@ -890,7 +903,11 @@ __global__ void attention_prefill_kernel(const half *__restrict__ query,
 
         float sum_tile = 0.0f;
         for (int i = tid; i < tile_size; i += nthreads) {
-            sum_tile += __expf(scores[i] - m_new);
+            // 与 decode 单遍路径相同：sum 与后续 V 累加复用同一 fp32 weight，
+            // 不在内层循环重复计算同一指数。
+            const float weight = __expf(scores[i] - m_new);
+            scores[i] = weight;
+            sum_tile += weight;
         }
         sum_tile = block_reduce_sum_dyn(sum_tile, red, nthreads);
 
@@ -900,7 +917,7 @@ __global__ void attention_prefill_kernel(const half *__restrict__ query,
             float partial = 0.0f;
             for (int i = 0; i < tile_size; ++i) {
                 const int pos = tile_start + i;
-                partial += __expf(scores[i] - m_new) * __half2float(v[pos * kv_stride + d]);
+                partial += scores[i] * __half2float(v[pos * kv_stride + d]);
             }
             out_acc[d] = out_acc[d] * old_rescale + partial;
         }

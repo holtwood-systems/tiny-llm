@@ -1,0 +1,110 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start   1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+ 1/52 Test   #1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous ...................   Passed    0.27 sec
+      Start   2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+ 2/52 Test   #2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged ........................   Passed    0.31 sec
+      Start   3: SplitKvTest.SplitMatchesIndependentOracle
+ 3/52 Test   #3: SplitKvTest.SplitMatchesIndependentOracle ..........................................   Passed    0.32 sec
+      Start   4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+ 4/52 Test   #4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise ....................................   Passed    0.17 sec
+      Start   5: SplitKvTest.EmptyVisibleWindowIsAllZero
+ 5/52 Test   #5: SplitKvTest.EmptyVisibleWindowIsAllZero ............................................   Passed    0.13 sec
+      Start   6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+ 6/52 Test   #6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits ..........................   Passed    0.18 sec
+      Start   7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+ 7/52 Test   #7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect ....................................   Passed    0.16 sec
+      Start   8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+ 8/52 Test   #8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics ..................................   Passed    0.18 sec
+      Start   9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+ 9/52 Test   #9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault ...................................   Passed    0.17 sec
+      Start  10: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+10/52 Test  #10: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager ..............................   Passed    0.19 sec
+      Start  11: SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+11/52 Test  #11: SplitKvTest.LateMaxForcesOnlineRescaleToMatter .....................................   Passed    0.26 sec
+      Start  12: SplitKvTest.NonDefaultStreamMatchesDefaultStream
+12/52 Test  #12: SplitKvTest.NonDefaultStreamMatchesDefaultStream ...................................   Passed    0.17 sec
+      Start  13: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+13/52 Test  #13: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ..........................   Passed    0.17 sec
+      Start  14: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+14/52 Test  #14: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials .................   Passed    0.28 sec
+      Start  15: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+15/52 Test  #15: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial ..........   Passed    0.34 sec
+      Start  16: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+16/52 Test  #16: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly .......................   Passed    0.41 sec
+      Start  17: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+17/52 Test  #17: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...   Passed    0.24 sec
+      Start  18: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+18/52 Test  #18: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill ..........................   Passed    0.30 sec
+      Start 143: AttentionTest.BasicDecodeAttention
+19/52 Test #143: AttentionTest.BasicDecodeAttention .................................................   Passed    0.16 sec
+      Start 144: AttentionTest.GQADecodeAttention
+20/52 Test #144: AttentionTest.GQADecodeAttention ...................................................   Passed    0.17 sec
+      Start 145: AttentionTest.BasicPrefillAttention
+21/52 Test #145: AttentionTest.BasicPrefillAttention ................................................   Passed    0.27 sec
+      Start 146: AttentionTest.GQAPrefillAttention
+22/52 Test #146: AttentionTest.GQAPrefillAttention ..................................................   Passed    0.17 sec
+      Start 147: AttentionTest.PrefillLayoutMatchesCpuReference
+23/52 Test #147: AttentionTest.PrefillLayoutMatchesCpuReference .....................................   Passed    0.26 sec
+      Start 148: AttentionTest.SoftmaxHandlesSeqLenBeyondSharedMemoryLimit
+24/52 Test #148: AttentionTest.SoftmaxHandlesSeqLenBeyondSharedMemoryLimit ..........................   Passed    0.31 sec
+      Start 149: AttentionTest.SoftmaxSumsToOne
+25/52 Test #149: AttentionTest.SoftmaxSumsToOne .....................................................   Passed    0.30 sec
+      Start 150: AttentionTest.GQAMappingDecodeMatchesCpuReference
+26/52 Test #150: AttentionTest.GQAMappingDecodeMatchesCpuReference ..................................   Passed    0.17 sec
+      Start 151: AttentionTest.GQADecodeMatchesCpuReference
+27/52 Test #151: AttentionTest.GQADecodeMatchesCpuReference .........................................   Passed    0.18 sec
+      Start 152: AttentionTest.LongSequenceDecodeMatchesCpuReference
+28/52 Test #152: AttentionTest.LongSequenceDecodeMatchesCpuReference ................................   Passed    0.18 sec
+      Start 153: AttentionTest.LongSequencePrefillMatchesCpuReference
+29/52 Test #153: AttentionTest.LongSequencePrefillMatchesCpuReference ...............................   Passed    0.17 sec
+      Start 154: AttentionTest.Llama32GQA32To8DecodeMatchesCpuReference
+30/52 Test #154: AttentionTest.Llama32GQA32To8DecodeMatchesCpuReference .............................   Passed    0.17 sec
+      Start 155: AttentionTest.MQA16To1DecodeMatchesCpuReference
+31/52 Test #155: AttentionTest.MQA16To1DecodeMatchesCpuReference ....................................   Passed    0.20 sec
+      Start 208: PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+32/52 Test #208: PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle ................................   Passed    0.31 sec
+      Start 209: PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows
+33/52 Test #209: PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows .................................   Passed    0.30 sec
+      Start 210: PagedDirectTest.EmptyVisibleWindowMatchesLegacy
+34/52 Test #210: PagedDirectTest.EmptyVisibleWindowMatchesLegacy ....................................   Passed    0.16 sec
+      Start 211: PagedDirectTest.ShortBlockTableIsGuardedWithoutFault
+35/52 Test #211: PagedDirectTest.ShortBlockTableIsGuardedWithoutFault ...............................   Passed    0.16 sec
+      Start 212: PagedDirectTest.MultiLayerPoolOffsetIsAddressable
+36/52 Test #212: PagedDirectTest.MultiLayerPoolOffsetIsAddressable ..................................   Passed    0.17 sec
+      Start 213: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped
+37/52 Test #213: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped .............................   Passed    0.22 sec
+      Start 214: PagedDispatchTest.DirectModeSkipsGather
+38/52 Test #214: PagedDispatchTest.DirectModeSkipsGather ............................................   Passed    0.20 sec
+      Start 215: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather
+39/52 Test #215: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather .....................   Passed    0.45 sec
+      Start 216: PagedDispatchTest.LegacyIsCaseInsensitive
+40/52 Test #216: PagedDispatchTest.LegacyIsCaseInsensitive ..........................................   Passed    0.21 sec
+      Start 217: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput
+41/52 Test #217: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput .......................   Passed    0.23 sec
+      Start 218: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps
+42/52 Test #218: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps ..................................   Passed    0.28 sec
+      Start 219: PagedDispatchTest.InvalidModeValueFailsLoudly
+43/52 Test #219: PagedDispatchTest.InvalidModeValueFailsLoudly ......................................   Passed    0.19 sec
+      Start 220: PagedDispatchTest.PrefillIgnoresTheSwitch
+44/52 Test #220: PagedDispatchTest.PrefillIgnoresTheSwitch ..........................................   Passed    0.22 sec
+      Start 221: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+45/52 Test #221: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath ............................   Passed    0.26 sec
+      Start 222: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+46/52 Test #222: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass .........   Passed    0.32 sec
+      Start 223: PagedDispatchTest.InvalidSplitKvValueFailsLoudly
+47/52 Test #223: PagedDispatchTest.InvalidSplitKvValueFailsLoudly ...................................   Passed    0.31 sec
+      Start 224: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+48/52 Test #224: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits ...................   Passed    0.45 sec
+      Start 225: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+49/52 Test #225: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...............   Passed    0.25 sec
+      Start 226: PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+50/52 Test #226: PagedDispatchTest.SplitKvEntryActuallyWritesPartials ...............................   Passed    0.35 sec
+      Start 227: PagedDispatchTest.SplitKvDoesNotAffectPrefill
+51/52 Test #227: PagedDispatchTest.SplitKvDoesNotAffectPrefill ......................................   Passed    0.26 sec
+      Start 254: TransformerTest.AttentionDecodeVsPrefillSingleToken
+52/52 Test #254: TransformerTest.AttentionDecodeVsPrefillSingleToken ................................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 52
+
+Total Test time (real) =  12.44 sec

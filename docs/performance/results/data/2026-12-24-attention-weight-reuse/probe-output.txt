@@ -1,0 +1,7 @@
+fixed-input probe output comparison:
+baseline sha256: 2ec25afff07826356ee46784efcb7160661a0653bacb0c722dca0a022149ea02
+conditional sha256: 2ec25afff07826356ee46784efcb7160661a0653bacb0c722dca0a022149ea02
+bytes=249088 fnv=15382519105970115683 (both)
+cmp_rc=0 (bitwise identical)
+
+probe sections: contiguous decode splits {single,1,4,8,16}, paged decode splits {single,1,8}, prefill seq=131; all use production shapes Hq=14 Hkv=2 D=64 and fixed deterministic inputs.

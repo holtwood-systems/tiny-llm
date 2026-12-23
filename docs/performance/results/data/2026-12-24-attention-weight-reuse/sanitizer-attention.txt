@@ -1,0 +1,29 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous:SplitKvTest.SplitMatchesIndependentOracle:SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager:AttentionTest.BasicPrefillAttention:AttentionTest.LongSequencePrefillMatchesCpuReference:PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[==========] Running 6 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 3 tests from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (422 ms)
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (46 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (15 ms)
+[----------] 3 tests from SplitKvTest (484 ms total)
+
+[----------] 2 tests from AttentionTest
+[ RUN      ] AttentionTest.BasicPrefillAttention
+[       OK ] AttentionTest.BasicPrefillAttention (1 ms)
+[ RUN      ] AttentionTest.LongSequencePrefillMatchesCpuReference
+[       OK ] AttentionTest.LongSequencePrefillMatchesCpuReference (63 ms)
+[----------] 2 tests from AttentionTest (64 ms total)
+
+[----------] 1 test from PagedDirectTest
+[ RUN      ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+[       OK ] PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle (72 ms)
+[----------] 1 test from PagedDirectTest (72 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 3 test suites ran. (621 ms total)
+[  PASSED  ] 6 tests.
+========= ERROR SUMMARY: 0 errors

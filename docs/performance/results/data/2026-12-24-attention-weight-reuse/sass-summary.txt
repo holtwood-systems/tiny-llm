@@ -1,0 +1,9 @@
+splitkv partial kernel SASS section comparison (attention_decode_splitkv_kernel):
+base sha256=900ab9a0c0b4094eef22bc719215220ba56d337e75c50a1052fd63113fea49b2
+conditional sha256=900ab9a0c0b4094eef22bc719215220ba56d337e75c50a1052fd63113fea49b2
+section_equal=true; instruction mix identical (ops=1389, MUFU lines=22, LDS=93, STS=12)
+
+single-pass decode kernel SASS section comparison (attention_decode_kernel):
+base sha256=30ed044c71a0185897926e14734fb17a4f71d2a93cb601c76595e7e60b83c176
+conditional sha256=c955e29676870bac8fcca23b03aa834741a789a40eee97a49041b88688af0f7f
+MUFU lines 27 -> 12 in the extracted section, consistent with removal of the second per-position exp evaluation.
