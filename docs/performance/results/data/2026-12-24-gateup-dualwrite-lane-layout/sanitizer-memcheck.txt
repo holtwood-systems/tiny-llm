@@ -1,0 +1,33 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.GateUpSiluEpilogueDualWrite*:W8A16MatMulTest.LaneInputPermutedResidual*:FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[==========] Running 4 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[2026-12-24 07:38:28.029] [info] [317150] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_317150.gguf
+[2026-12-24 07:38:28.029] [info] [317150] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 07:38:28.029] [info] [317150] GGUF parsing complete. Data offset: 2592
+[2026-12-24 07:38:28.029] [info] [317150] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 07:38:28.029] [info] [317150] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_317150.gguf
+[2026-12-24 07:38:28.029] [info] [317150] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_317150.gguf
+[2026-12-24 07:38:28.029] [info] [317150] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 07:38:28.029] [info] [317150] GGUF parsing complete. Data offset: 2592
+[2026-12-24 07:38:28.029] [info] [317150] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 07:38:28.029] [info] [317150] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 07:38:28.140] [info] [317150] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi (608 ms)
+[----------] 1 test from FfiPagedDispatchTest (608 ms total)
+
+[----------] 3 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise (51 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise (174 ms)
+[----------] 3 tests from W8A16MatMulTest (227 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 2 test suites ran. (835 ms total)
+[  PASSED  ] 4 tests.
+========= ERROR SUMMARY: 0 errors

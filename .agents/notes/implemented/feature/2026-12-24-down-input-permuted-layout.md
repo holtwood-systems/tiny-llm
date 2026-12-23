@@ -19,9 +19,11 @@ RTX 5070 Ti B=8 归因中 down residual 约 1.10 ms/step，是最大剩余 proje
 
 ## Decision
 
-生产现在采用“独立 pack + lane-permuted input GEMV residual”的两段式实现，只服务
-cc 12.x、M∈{4,8}、K%128==0、group_size%128==0 且置换权重/scale 指针齐全的 down
-projection fast path：
+生产现在采用 lane-permuted input GEMV residual，只服务 cc 12.x、M∈{4,8}、K%128==0、
+group_size%128==0 且置换权重/scale 指针齐全的 down projection fast path。primary input
+现在由 [gate/up+SiLU 双写布局](./2026-12-24-gateup-dualwrite-lane-layout.md) 直接生成；
+本篇首次落地的“独立 pack + laneinput”两段式仍保留为 producer 未走 fused epilogue 时的
+fallback。以下实现步骤与性能数字保留首次落地证据，用来解释 laneinput GEMV 与 M 门控：
 
 1. `w8a16_pack_input_lane_permuted` 把标准 `[M,K]` `ffn_gate` 纯布局复制到
    `LayerWorkspace::ffn_gate_perm`：`output[m*K+pos(k)] = input[m*K+k]`，其中
@@ -33,10 +35,12 @@ projection fast path：
 3. 任一门控不满足时仍走既有 standard-input permuted residual；再不行回退 matmul+add。
    因为原始 input 没有被覆写，pack 或 laneinput kernel 拒绝都不会污染 fallback。
 
-没有采用最初设想的“gate/up+SiLU epilogue 直接写 permuted layout”作为首次落地形态：
+没有采用最初设想的“gate/up+SiLU epilogue 只写 permuted layout”作为首次落地形态：
 那会让 `ffn_gate` 语义变成上下文相关，一旦 down fast path 发射失败，标准-layout
 fallback 已无法无损使用同一 buffer。独立 pack 每层多一个 kernel，但生产测量显示
-M=4/8 的净收益仍显著为正；raw `ffn_gate` 保持标准布局也保留了调试可见性。
+M=4/8 的净收益仍显著为正；raw `ffn_gate` 保持标准布局也保留了调试可见性。后续落地的
+[producer 双写](./2026-12-24-gateup-dualwrite-lane-layout.md) 没有推翻这个限制——它仍
+保留 standard output，只是额外写一份 permuted 副本，因此 primary fast path 不再经过 pack。
 
 M 门控由生产证据而不是原型 upper bound 决定：原型中 M=1/2 也有小幅或明显收益，但真实
 模型里 input 更热、pack 成本无法摊薄。B=2 eager CUPTI 中 down 链 328.390→378.925
@@ -52,10 +56,10 @@ laneinput fast path 和 transformer candidate 都拒绝 M=1/2，只在 M=4/8 启
   sm_120 冷权重证据均否定，见已 rejected 的重审笔记，不再投入。
 - **接受 v5 的非 bitwise lane 映射** — 最强理由是实现最简单且微基准快；但它改变每 lane
   k 子集和归约顺序，违背本仓当前 decode GEMV 的 bitwise 论证标准，否决。
-- **gate/up+SiLU epilogue 直接写 permuted layout** — 最强理由是省掉 pack kernel 与
+- **gate/up+SiLU epilogue 只写 permuted layout** — 最强理由是省掉 pack kernel 与
   24 个 graph 节点；但会把 producer 输出布局耦合到下游 fast path 是否成功，fallback 不再
-  无损，且调试时 `ffn_gate` 不再是标准 `[M,K]`。首次落地选择更保守的独立 pack；若未来
-  pack 成本成为主要剩余项，可在重新定义 fallback 契约后重访。
+  无损，且调试时 `ffn_gate` 不再是标准 `[M,K]`。首次落地选择更保守的独立 pack；后续
+  双写方案保留了 standard output，因此解决了该反对理由的一部分，见新笔记。
 - **对 M=1/2 也启用** — 最强理由是原型 cold-weight chain 显示正收益；但真实模型
   production/CUPTI 证据反转，尤其 B=2 laneinput GEMV 本身也未快于 standard-input
   residual。按实测拒绝，避免把孤立 upper bound 当生产收益。
@@ -84,14 +88,15 @@ workload、cc12 门控，不外推）：
 - 原型 cold-weight CUDA Graph 中，down M=8 现行 v6 33.777 μs、input-permuted v9
   19.831 μs、计入 pack 的 v10 20.644 μs；oproj M=8 也显示潜在收益但**未接生产**。
 
-代价与边界：每层增加一个 pack kernel/graph 节点，并新增一份共享 `ffn_gate_perm` scratch。该
-scratch 只在共享 `LayerWorkspace` 中按 small-M 上限 8 行分配一份，Qwen2.5-0.5B 约 76 KiB；
-不会按 24 层复制。相比省下的 down projection device time，在目标 batch 下是值得的。M=1/2 明确不走该路径；
-prefill 大 M、非 conforming layout、缺指针、非 cc12 都回退。由于 input pack 是纯布局
-复制且原 buffer 保留，失败路径不引入数值风险。
+代价与边界：首次落地形态每层增加一个 pack kernel/graph 节点，并新增一份共享
+`ffn_gate_perm` scratch；该 scratch 只在共享 `LayerWorkspace` 中按 small-M 上限 8 行分配一份，
+Qwen2.5-0.5B 约 76 KiB，不会按 24 层复制。当前 primary fast path 已由 producer 双写消除
+pack 节点，独立 pack 只保留为 fallback。M=1/2 明确不走该路径；prefill 大 M、非 conforming
+layout、缺指针、非 cc12 都回退。由于 input pack 是纯布局复制且原 buffer 保留，失败路径不引入
+数值风险。
 
-重访触发：若 gate/up+SiLU epilogue 能定义一个既可 fallback 又可直接写 permuted layout
-的契约，可重访消除 pack；若实现 oproj input permutation、支持非 2 幂 batch、新架构或
+重访触发：[producer 双写](./2026-12-24-gateup-dualwrite-lane-layout.md) 已经消除
+production fast path 的 pack；若实现 oproj input permutation、支持非 2 幂 batch、新架构或
 更大 batch，必须重新测量 M 门控。尤其不能把 M=1/2 原型正收益当作启用依据。
 
 ## Verification

@@ -1,0 +1,49 @@
+B=8 eager CUPTI attribution (us/step, median over steps)
+  gateup_silu                583.184 ->   534.395   delta  -48.789
+  down_input_pack             37.493 ->     0.000   delta  -37.493
+  down_laneinput_residual    597.305 ->   593.979   delta   -3.326
+  attention                  435.526 ->   434.236   delta   -1.290
+  oproj                      230.795 ->   231.085   delta   +0.290
+  qkv                        292.609 ->   289.500   delta   -3.108
+  lmhead                     461.302 ->   460.043   delta   -1.260
+  other                      209.968 ->   208.125   delta   -1.842
+  total_kernel_duration     2856.913 ->  2752.756   delta -104.157 (-3.65%)
+  kernels/step [222] -> [198]; pack count [24] -> [0]; laneinput count [24] -> [24]
+  base step totals:   [2863.23, 3139.69, 2860.66, 2859.33, 2854.5, 2845.14, 3032.61, 2837.43, 2836.58, 2835.46]
+  fused step totals:  [3050.91, 2765.59, 2746.72, 2749.12, 2750.66, 3057.02, 2750.27, 2754.4, 2751.11, 3024.16]
+
+B=4 eager CUPTI attribution (us/step, median over steps)
+  gateup_silu                361.692 ->   366.160   delta   +4.468
+  down_input_pack             32.590 ->     0.000   delta  -32.590
+  down_laneinput_residual    358.224 ->   357.233   delta   -0.991
+  attention                  261.736 ->   261.117   delta   -0.619
+  oproj                      132.929 ->   132.727   delta   -0.202
+  qkv                        135.954 ->   135.832   delta   -0.123
+  lmhead                     324.098 ->   324.480   delta   +0.382
+  other                      209.487 ->   207.565   delta   -1.922
+  total_kernel_duration     1819.512 ->  1785.976   delta  -33.536 (-1.84%)
+  kernels/step [222] -> [198]; pack count [24] -> [0]; laneinput count [24] -> [24]
+  base step totals:   [1822.29, 1820.88, 1819.51, 1814.96, 1822.48, 1819.52, 1812.37, 1808.98, 1982.41, 1805.33]
+  fused step totals:  [1792.17, 1789.98, 1792.09, 1786.68, 1785.27, 1782.97, 1780.67, 1782.5, 1780.2, 1787.15]
+
+B=8 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=2.925012 fused=2.854591 delta=-2.408% (base,fused)
+  round 1: base=2.888183 fused=2.806893 delta=-2.815% (fused,base)
+  round 2: base=2.912863 fused=2.845176 delta=-2.324% (base,fused)
+  round 3: base=2.939885 fused=2.849131 delta=-3.087% (fused,base)
+  median delta -2.611%; mean -2.658%; range -3.087%..-2.324%
+  final checksums: ['2089185515900879988']
+  step checksum unique counts: [5]
+
+B=4 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=1.911784 fused=1.852698 delta=-3.091% (base,fused)
+  round 1: base=1.773150 fused=1.887641 delta=+6.457% (fused,base)
+  round 2: base=1.778564 fused=1.760272 delta=-1.028% (base,fused)
+  round 3: base=1.887546 fused=1.792012 delta=-5.061% (fused,base)
+  round 4: base=1.893154 fused=1.823914 delta=-3.657% (base,fused)
+  round 5: base=1.904209 fused=1.828394 delta=-3.981% (fused,base)
+  round 6: base=1.774579 fused=1.762207 delta=-0.697% (base,fused)
+  round 7: base=1.758393 fused=1.828311 delta=+3.976% (fused,base)
+  median delta -2.060%; mean -0.885%; range -5.061%..+6.457%
+  final checksums: ['531360645431241568']
+  step checksum unique counts: [4]

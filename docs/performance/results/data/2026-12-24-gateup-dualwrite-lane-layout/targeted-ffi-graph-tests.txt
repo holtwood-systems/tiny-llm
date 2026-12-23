@@ -1,0 +1,22 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+    Start  48: FFITest.PagedKVStrategyMatchesContiguous
+1/8 Test  #48: FFITest.PagedKVStrategyMatchesContiguous .......................................   Passed   35.30 sec
+    Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+2/8 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ............   Passed    0.26 sec
+    Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+3/8 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi .......................   Passed    0.16 sec
+    Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+4/8 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ........................   Passed    0.16 sec
+    Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+5/8 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..........................   Passed   18.20 sec
+    Start 298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+6/8 Test #298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise ...........   Passed    0.19 sec
+    Start 300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+7/8 Test #300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming ..................   Passed    0.14 sec
+    Start 304: W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise
+8/8 Test #304: W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise ...   Passed    0.31 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Total Test time (real) =  54.73 sec

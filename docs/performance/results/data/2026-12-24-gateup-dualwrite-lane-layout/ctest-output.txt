@@ -1,0 +1,619 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+        Start   1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+  1/305 Test   #1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous ...................   Passed    0.21 sec
+        Start   2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+  2/305 Test   #2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged ........................   Passed    0.18 sec
+        Start   3: SplitKvTest.SplitMatchesIndependentOracle
+  3/305 Test   #3: SplitKvTest.SplitMatchesIndependentOracle ..........................................   Passed    0.20 sec
+        Start   4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+  4/305 Test   #4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise ....................................   Passed    0.26 sec
+        Start   5: SplitKvTest.EmptyVisibleWindowIsAllZero
+  5/305 Test   #5: SplitKvTest.EmptyVisibleWindowIsAllZero ............................................   Passed    0.17 sec
+        Start   6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+  6/305 Test   #6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits ..........................   Passed    0.32 sec
+        Start   7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+  7/305 Test   #7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect ....................................   Passed    0.15 sec
+        Start   8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+  8/305 Test   #8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics ..................................   Passed    0.19 sec
+        Start   9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+  9/305 Test   #9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault ...................................   Passed    0.43 sec
+        Start  10: SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters
+ 10/305 Test  #10: SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters ....................   Passed    0.33 sec
+        Start  11: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+ 11/305 Test  #11: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager ..............................   Passed    0.16 sec
+        Start  12: SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+ 12/305 Test  #12: SplitKvTest.LateMaxForcesOnlineRescaleToMatter .....................................   Passed    0.15 sec
+        Start  13: SplitKvTest.NonDefaultStreamMatchesDefaultStream
+ 13/305 Test  #13: SplitKvTest.NonDefaultStreamMatchesDefaultStream ...................................   Passed    0.16 sec
+        Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 14/305 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ..........................   Passed    0.14 sec
+        Start  15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+ 15/305 Test  #15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials .................   Passed    0.14 sec
+        Start  16: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+ 16/305 Test  #16: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial ..........   Passed    0.16 sec
+        Start  17: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+ 17/305 Test  #17: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly .......................   Passed    0.14 sec
+        Start  18: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+ 18/305 Test  #18: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...   Passed    0.15 sec
+        Start  19: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+ 19/305 Test  #19: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill ..........................   Passed    0.30 sec
+        Start  20: ResultTest.OkResultHoldsValue
+ 20/305 Test  #20: ResultTest.OkResultHoldsValue ......................................................   Passed    0.00 sec
+        Start  21: ResultTest.ErrResultHoldsMessage
+ 21/305 Test  #21: ResultTest.ErrResultHoldsMessage ...................................................   Passed    0.00 sec
+        Start  22: ResultTest.ValueOrReturnsValueOnOk
+ 22/305 Test  #22: ResultTest.ValueOrReturnsValueOnOk .................................................   Passed    0.00 sec
+        Start  23: ResultTest.ValueOrReturnsDefaultOnErr
+ 23/305 Test  #23: ResultTest.ValueOrReturnsDefaultOnErr ..............................................   Passed    0.00 sec
+        Start  24: ResultTest.AccessingValueOnErrThrows
+ 24/305 Test  #24: ResultTest.AccessingValueOnErrThrows ...............................................   Passed    0.00 sec
+        Start  25: ResultTest.AccessingErrorOnOkThrows
+ 25/305 Test  #25: ResultTest.AccessingErrorOnOkThrows ................................................   Passed    0.00 sec
+        Start  26: ResultTest.MapTransformsValue
+ 26/305 Test  #26: ResultTest.MapTransformsValue ......................................................   Passed    0.00 sec
+        Start  27: ResultTest.MapPreservesError
+ 27/305 Test  #27: ResultTest.MapPreservesError .......................................................   Passed    0.00 sec
+        Start  28: ResultTest.VoidResultOk
+ 28/305 Test  #28: ResultTest.VoidResultOk ............................................................   Passed    0.00 sec
+        Start  29: ResultTest.VoidResultErr
+ 29/305 Test  #29: ResultTest.VoidResultErr ...........................................................   Passed    0.00 sec
+        Start  30: ResultTest.StringResult
+ 30/305 Test  #30: ResultTest.StringResult ............................................................   Passed    0.00 sec
+        Start  31: CudaExceptionTest.ExceptionContainsErrorInfo
+ 31/305 Test  #31: CudaExceptionTest.ExceptionContainsErrorInfo .......................................   Passed    0.24 sec
+        Start  32: CudaCheckTest.SuccessfulCallDoesNotThrow
+ 32/305 Test  #32: CudaCheckTest.SuccessfulCallDoesNotThrow ...........................................   Passed    0.16 sec
+        Start  33: CudaCheckTest.FailedCallThrowsCudaException
+ 33/305 Test  #33: CudaCheckTest.FailedCallThrowsCudaException ........................................   Passed    0.17 sec
+        Start  34: DeviceBufferTest.DefaultConstructorCreatesEmptyBuffer
+ 34/305 Test  #34: DeviceBufferTest.DefaultConstructorCreatesEmptyBuffer ..............................   Passed    0.20 sec
+        Start  35: DeviceBufferTest.AllocatesMemory
+ 35/305 Test  #35: DeviceBufferTest.AllocatesMemory ...................................................   Passed    0.25 sec
+        Start  36: DeviceBufferTest.MoveConstructor
+ 36/305 Test  #36: DeviceBufferTest.MoveConstructor ...................................................   Passed    0.16 sec
+        Start  37: DeviceBufferTest.MoveAssignment
+ 37/305 Test  #37: DeviceBufferTest.MoveAssignment ....................................................   Passed    0.18 sec
+        Start  38: DeviceBufferTest.CopyFromAndToHost
+ 38/305 Test  #38: DeviceBufferTest.CopyFromAndToHost .................................................   Passed    0.14 sec
+        Start  39: CudaStreamTest.CreatesValidStream
+ 39/305 Test  #39: CudaStreamTest.CreatesValidStream ..................................................   Passed    0.14 sec
+        Start  40: CudaStreamTest.MoveConstructor
+ 40/305 Test  #40: CudaStreamTest.MoveConstructor .....................................................   Passed    0.14 sec
+        Start  41: CudaStreamTest.Synchronize
+ 41/305 Test  #41: CudaStreamTest.Synchronize .........................................................   Passed    0.14 sec
+        Start  42: MemoryInfoTest.ReturnsValidInfo
+ 42/305 Test  #42: MemoryInfoTest.ReturnsValidInfo ....................................................   Passed    0.14 sec
+        Start  43: DeviceSamplingTest.GreedyArgmaxMatchesHostBaseline
+ 43/305 Test  #43: DeviceSamplingTest.GreedyArgmaxMatchesHostBaseline .................................   Passed    0.14 sec
+        Start  44: FFITest.LoadAllocateStepFree
+ 44/305 Test  #44: FFITest.LoadAllocateStepFree .......................................................   Passed    8.84 sec
+        Start  45: FFITest.DeviceGreedyMatchesHostSampling
+ 45/305 Test  #45: FFITest.DeviceGreedyMatchesHostSampling ............................................   Passed   17.51 sec
+        Start  46: FFITest.InvalidArgsReturnError
+ 46/305 Test  #46: FFITest.InvalidArgsReturnError .....................................................   Passed    0.00 sec
+        Start  47: FFITest.BatchedLogprobsBufferContract
+ 47/305 Test  #47: FFITest.BatchedLogprobsBufferContract ..............................................   Passed    9.18 sec
+        Start  48: FFITest.PagedKVStrategyMatchesContiguous
+ 48/305 Test  #48: FFITest.PagedKVStrategyMatchesContiguous ...........................................   Passed   35.82 sec
+        Start  49: ExecutionCommonTest.FinalNormAndComputeLogitsMatchesTwoStep
+ 49/305 Test  #49: ExecutionCommonTest.FinalNormAndComputeLogitsMatchesTwoStep ........................   Passed    0.17 sec
+        Start  50: ExecutionCommonTest.BatchFinalNormAndLogitsMatchPerRow
+ 50/305 Test  #50: ExecutionCommonTest.BatchFinalNormAndLogitsMatchPerRow .............................   Passed    0.15 sec
+        Start  51: FfiPagedDispatchTest.DirectAutoAndSplitKvMatchLegacyThroughCAbi
+ 51/305 Test  #51: FfiPagedDispatchTest.DirectAutoAndSplitKvMatchLegacyThroughCAbi ....................   Passed    0.22 sec
+        Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+ 52/305 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ................   Passed    0.17 sec
+        Start  53: FfiPagedDispatchTest.StrategyTwoIgnoresAttentionSwitch
+ 53/305 Test  #53: FfiPagedDispatchTest.StrategyTwoIgnoresAttentionSwitch .............................   Passed    0.18 sec
+        Start  54: FfiPagedDispatchTest.ShortBlockTableFailsThenSequenceSurvives
+ 54/305 Test  #54: FfiPagedDispatchTest.ShortBlockTableFailsThenSequenceSurvives ......................   Passed    0.17 sec
+        Start  55: FfiPagedDispatchTest.InvalidSplitKvEnvFailsCleanly
+ 55/305 Test  #55: FfiPagedDispatchTest.InvalidSplitKvEnvFailsCleanly .................................   Passed    0.17 sec
+        Start  56: FfiPagedDispatchTest.PartialBatchFailureDoesNotCascade
+ 56/305 Test  #56: FfiPagedDispatchTest.PartialBatchFailureDoesNotCascade .............................   Passed    0.16 sec
+        Start  57: FfiPagedDispatchTest.UnallocatedSeqIdFailsOnlyItself
+ 57/305 Test  #57: FfiPagedDispatchTest.UnallocatedSeqIdFailsOnlyItself ...............................   Passed    0.16 sec
+        Start  58: FfiPagedDispatchTest.TinyLlmLoadRejectsMismatchedGeometry
+ 58/305 Test  #58: FfiPagedDispatchTest.TinyLlmLoadRejectsMismatchedGeometry ..........................   Passed    0.07 sec
+        Start  59: FfiPagedDispatchTest.TinyLlmStepInertPositionsAndPerSeqLenCheck
+ 59/305 Test  #59: FfiPagedDispatchTest.TinyLlmStepInertPositionsAndPerSeqLenCheck ....................   Passed    0.16 sec
+        Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+ 60/305 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ...........................   Passed    0.17 sec
+        Start  61: FfiPagedDispatchTest.BatchDecodeMixedPrefillStepMatchesScalar
+ 61/305 Test  #61: FfiPagedDispatchTest.BatchDecodeMixedPrefillStepMatchesScalar ......................   Passed    0.16 sec
+        Start  62: FfiPagedDispatchTest.BatchDecodeFallsBackForUnsupportedCounts
+ 62/305 Test  #62: FfiPagedDispatchTest.BatchDecodeFallsBackForUnsupportedCounts ......................   Passed    0.16 sec
+        Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+ 63/305 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ............................   Passed    0.18 sec
+        Start  64: FfiPagedDispatchTest.BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv
+ 64/305 Test  #64: FfiPagedDispatchTest.BatchDecodeGraphDoesNotBypassInvalidSplitKvEnv ................   Passed    0.18 sec
+        Start  65: GGUFParser.RejectsVersion1
+ 65/305 Test  #65: GGUFParser.RejectsVersion1 .........................................................   Passed    0.00 sec
+        Start  66: GGUFParser.HonorsGeneralAlignment
+ 66/305 Test  #66: GGUFParser.HonorsGeneralAlignment ..................................................   Passed    0.00 sec
+        Start  67: GGUFParser.RejectsNestedArray
+ 67/305 Test  #67: GGUFParser.RejectsNestedArray ......................................................   Passed    0.00 sec
+        Start  68: GGUFParser.RejectsExcessiveTensorDims
+ 68/305 Test  #68: GGUFParser.RejectsExcessiveTensorDims ..............................................   Passed    0.00 sec
+        Start  69: GGUFParser.RejectsTensorOffsetOverflow
+ 69/305 Test  #69: GGUFParser.RejectsTensorOffsetOverflow .............................................   Passed    0.00 sec
+        Start  70: GGUFParser.RejectsTensorDataExceedingFileRemainder
+ 70/305 Test  #70: GGUFParser.RejectsTensorDataExceedingFileRemainder .................................   Passed    0.00 sec
+        Start  71: GGUFParser.ValidatesTensorShapesAgainstConfig
+ 71/305 Test  #71: GGUFParser.ValidatesTensorShapesAgainstConfig ......................................   Passed    0.00 sec
+        Start  72: GGUFParser.RejectsTransposedTensorShape
+ 72/305 Test  #72: GGUFParser.RejectsTransposedTensorShape ............................................   Passed    0.00 sec
+        Start  73: GGUFParser.RejectsMismatchedVocabDimension
+ 73/305 Test  #73: GGUFParser.RejectsMismatchedVocabDimension .........................................   Passed    0.00 sec
+        Start  74: GGUFParser.RejectsShapeValidationWithIncompleteConfig
+ 74/305 Test  #74: GGUFParser.RejectsShapeValidationWithIncompleteConfig ..............................   Passed    0.00 sec
+        Start  75: SecondModelTest.LoadsAndGeneratesWithDistinctGQA
+ 75/305 Test  #75: SecondModelTest.LoadsAndGeneratesWithDistinctGQA ...................................***Skipped   0.00 sec
+        Start  76: InferenceEngineTest.GGUFLoadFailsOnMissingFile
+ 76/305 Test  #76: InferenceEngineTest.GGUFLoadFailsOnMissingFile .....................................   Passed    0.00 sec
+        Start  77: InferenceEngineTest.GreedySamplingReturnsArgmax
+ 77/305 Test  #77: InferenceEngineTest.GreedySamplingReturnsArgmax ....................................   Passed    0.00 sec
+        Start  78: InferenceEngineTest.GreedySamplingClearMaximum
+ 78/305 Test  #78: InferenceEngineTest.GreedySamplingClearMaximum .....................................   Passed    0.00 sec
+        Start  79: InferenceEngineTest.TemperatureSamplingValidIndex
+ 79/305 Test  #79: InferenceEngineTest.TemperatureSamplingValidIndex ..................................   Passed    0.00 sec
+        Start  80: InferenceEngineTest.TopKSamplingValidIndex
+ 80/305 Test  #80: InferenceEngineTest.TopKSamplingValidIndex .........................................   Passed    0.00 sec
+        Start  81: InferenceEngineTest.TopPSamplingValidIndex
+ 81/305 Test  #81: InferenceEngineTest.TopPSamplingValidIndex .........................................   Passed    0.00 sec
+        Start  82: InferenceEngineTest.LowTemperatureApproachesGreedy
+ 82/305 Test  #82: InferenceEngineTest.LowTemperatureApproachesGreedy .................................   Passed    0.00 sec
+        Start  83: InferenceEngineTest.SamplingHandlesInvalidInputsSafely
+ 83/305 Test  #83: InferenceEngineTest.SamplingHandlesInvalidInputsSafely .............................   Passed    0.00 sec
+        Start  84: InferenceEngineTest.TopKSamplingClampsToVocabularySize
+ 84/305 Test  #84: InferenceEngineTest.TopKSamplingClampsToVocabularySize .............................   Passed    0.00 sec
+        Start  85: InferenceEngineTest.TopPSamplingClampsProbabilityRange
+ 85/305 Test  #85: InferenceEngineTest.TopPSamplingClampsProbabilityRange .............................   Passed    0.00 sec
+        Start  86: InferenceEngineTest.TemperatureSamplingClampsNonPositiveTemperature
+ 86/305 Test  #86: InferenceEngineTest.TemperatureSamplingClampsNonPositiveTemperature ................   Passed    0.00 sec
+        Start  87: InferenceEngineTest.GreedySamplingHandlesSingleTokenVocabulary
+ 87/305 Test  #87: InferenceEngineTest.GreedySamplingHandlesSingleTokenVocabulary .....................   Passed    0.00 sec
+        Start  88: InferenceEngineTest.TopKSamplingHandlesNonPositiveK
+ 88/305 Test  #88: InferenceEngineTest.TopKSamplingHandlesNonPositiveK ................................   Passed    0.00 sec
+        Start  89: InferenceEngineTest.TopPSamplingHandlesTinyPositiveProbability
+ 89/305 Test  #89: InferenceEngineTest.TopPSamplingHandlesTinyPositiveProbability .....................   Passed    0.00 sec
+        Start  90: InferenceEngineTest.TemperatureSamplingHandlesTinyPositiveTemperature
+ 90/305 Test  #90: InferenceEngineTest.TemperatureSamplingHandlesTinyPositiveTemperature ..............   Passed    0.00 sec
+        Start  91: InferenceEngineTest.TopKSamplingHandlesNullInputSafely
+ 91/305 Test  #91: InferenceEngineTest.TopKSamplingHandlesNullInputSafely .............................   Passed    0.00 sec
+        Start  92: InferenceEngineTest.TopPSamplingHandlesNullInputSafely
+ 92/305 Test  #92: InferenceEngineTest.TopPSamplingHandlesNullInputSafely .............................   Passed    0.00 sec
+        Start  93: InferenceEngineTest.SamplingDoesNotReturnOutOfRangeIndexAfterClamping
+ 93/305 Test  #93: InferenceEngineTest.SamplingDoesNotReturnOutOfRangeIndexAfterClamping ..............   Passed    0.00 sec
+        Start  94: InferenceEngineTest.SamplingHandlesNegativeVocabularyGracefully
+ 94/305 Test  #94: InferenceEngineTest.SamplingHandlesNegativeVocabularyGracefully ....................   Passed    0.00 sec
+        Start  95: InferenceEngineTest.SamplingHandlesNegativeProbabilityGracefully
+ 95/305 Test  #95: InferenceEngineTest.SamplingHandlesNegativeProbabilityGracefully ...................   Passed    0.00 sec
+        Start  96: InferenceEngineTest.SamplingHandlesHugeTemperatureGracefully
+ 96/305 Test  #96: InferenceEngineTest.SamplingHandlesHugeTemperatureGracefully .......................   Passed    0.00 sec
+        Start  97: InferenceEngineTest.SamplingHandlesHugeTopPGracefully
+ 97/305 Test  #97: InferenceEngineTest.SamplingHandlesHugeTopPGracefully ..............................   Passed    0.00 sec
+        Start  98: InferenceEngineTest.SamplingHandlesHugeTopKGracefully
+ 98/305 Test  #98: InferenceEngineTest.SamplingHandlesHugeTopKGracefully ..............................   Passed    0.00 sec
+        Start  99: InferenceEngineTest.SamplingHandlesZeroVocabularyGracefully
+ 99/305 Test  #99: InferenceEngineTest.SamplingHandlesZeroVocabularyGracefully ........................   Passed    0.00 sec
+        Start 100: InferenceEngineTest.SamplingHandlesNullInputAcrossStrategies
+100/305 Test #100: InferenceEngineTest.SamplingHandlesNullInputAcrossStrategies .......................   Passed    0.00 sec
+        Start 101: InferenceEngineTest.SamplingHandlesDegenerateSingleElementCases
+101/305 Test #101: InferenceEngineTest.SamplingHandlesDegenerateSingleElementCases ....................   Passed    0.00 sec
+        Start 102: InferenceEngineTest.SamplingHandlesLargeKOnSmallVocabulary
+102/305 Test #102: InferenceEngineTest.SamplingHandlesLargeKOnSmallVocabulary .........................   Passed    0.00 sec
+        Start 103: InferenceEngineTest.SamplingHandlesExtremePBounds
+103/305 Test #103: InferenceEngineTest.SamplingHandlesExtremePBounds ..................................   Passed    0.00 sec
+        Start 104: InferenceEngineTest.SamplingHandlesExtremeTemperatureBounds
+104/305 Test #104: InferenceEngineTest.SamplingHandlesExtremeTemperatureBounds ........................   Passed    0.00 sec
+        Start 105: InferenceEngineTest.SamplingHandlesZeroAndNegativeStrategiesGracefully
+105/305 Test #105: InferenceEngineTest.SamplingHandlesZeroAndNegativeStrategiesGracefully .............   Passed    0.00 sec
+        Start 106: InferenceEngineTest.SamplingOutputsRemainBounded
+106/305 Test #106: InferenceEngineTest.SamplingOutputsRemainBounded ...................................   Passed    0.00 sec
+        Start 107: InferenceEngineTest.SamplingHandlesNullGreedyInputSafely
+107/305 Test #107: InferenceEngineTest.SamplingHandlesNullGreedyInputSafely ...........................   Passed    0.00 sec
+        Start 108: InferenceEngineTest.SamplingHandlesNullTemperatureInputSafely
+108/305 Test #108: InferenceEngineTest.SamplingHandlesNullTemperatureInputSafely ......................   Passed    0.00 sec
+        Start 109: InferenceEngineTest.SamplingHandlesNullTopKInputSafely
+109/305 Test #109: InferenceEngineTest.SamplingHandlesNullTopKInputSafely .............................   Passed    0.00 sec
+        Start 110: InferenceEngineTest.SamplingHandlesNullTopPInputSafely
+110/305 Test #110: InferenceEngineTest.SamplingHandlesNullTopPInputSafely .............................   Passed    0.00 sec
+        Start 111: InferenceEngineTest.SamplingHandlesInvalidAllAroundGracefully
+111/305 Test #111: InferenceEngineTest.SamplingHandlesInvalidAllAroundGracefully ......................   Passed    0.00 sec
+        Start 112: InferenceEngineTest.SamplingHandlesSingleValueAcrossStrategies
+112/305 Test #112: InferenceEngineTest.SamplingHandlesSingleValueAcrossStrategies .....................   Passed    0.00 sec
+        Start 113: InferenceEngineTest.SamplingHandlesMinimalProbabilityCase
+113/305 Test #113: InferenceEngineTest.SamplingHandlesMinimalProbabilityCase ..........................   Passed    0.00 sec
+        Start 114: InferenceEngineTest.SamplingHandlesMinimalTemperatureCase
+114/305 Test #114: InferenceEngineTest.SamplingHandlesMinimalTemperatureCase ..........................   Passed    0.00 sec
+        Start 115: InferenceEngineTest.SamplingHandlesZeroKGracefully
+115/305 Test #115: InferenceEngineTest.SamplingHandlesZeroKGracefully .................................   Passed    0.00 sec
+        Start 116: InferenceEngineTest.SamplingHandlesNegativeKGracefully
+116/305 Test #116: InferenceEngineTest.SamplingHandlesNegativeKGracefully .............................   Passed    0.00 sec
+        Start 117: InferenceEngineTest.SamplingHandlesProbabilityAboveOneGracefully
+117/305 Test #117: InferenceEngineTest.SamplingHandlesProbabilityAboveOneGracefully ...................   Passed    0.00 sec
+        Start 118: InferenceEngineTest.SamplingHandlesProbabilityBelowZeroGracefully
+118/305 Test #118: InferenceEngineTest.SamplingHandlesProbabilityBelowZeroGracefully ..................   Passed    0.00 sec
+        Start 119: InferenceEngineTest.SamplingHandlesVeryLargeTemperatureGracefully
+119/305 Test #119: InferenceEngineTest.SamplingHandlesVeryLargeTemperatureGracefully ..................   Passed    0.00 sec
+        Start 120: InferenceEngineTest.SamplingHandlesVeryNegativeTemperatureGracefully
+120/305 Test #120: InferenceEngineTest.SamplingHandlesVeryNegativeTemperatureGracefully ...............   Passed    0.00 sec
+        Start 121: InferenceEngineTest.SamplingHandlesNullWithPositiveVocabularyGracefully
+121/305 Test #121: InferenceEngineTest.SamplingHandlesNullWithPositiveVocabularyGracefully ............   Passed    0.00 sec
+        Start 122: InferenceEngineTest.SamplingHandlesNullProbabilityStrategiesGracefully
+122/305 Test #122: InferenceEngineTest.SamplingHandlesNullProbabilityStrategiesGracefully .............   Passed    0.00 sec
+        Start 123: InferenceEngineTest.SamplingHandlesSmallVocabularyAcrossStrategies
+123/305 Test #123: InferenceEngineTest.SamplingHandlesSmallVocabularyAcrossStrategies .................   Passed    0.00 sec
+        Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+124/305 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..............................   Passed   17.75 sec
+        Start 125: InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph
+125/305 Test #125: InferenceEngineTest.AttnSplitKvEnvChangeInvalidatesDecodeGraph .....................   Passed    9.20 sec
+        Start 126: InferenceEngineTest.GenerateRejectsOverlongInput
+126/305 Test #126: InferenceEngineTest.GenerateRejectsOverlongInput ...................................   Passed    0.17 sec
+        Start 127: InferenceEngineTest.TopKTopPSamplingRespectsTopK
+127/305 Test #127: InferenceEngineTest.TopKTopPSamplingRespectsTopK ...................................   Passed    0.00 sec
+        Start 128: RepetitionPenaltyTest.AppliesLlamaSemantics
+128/305 Test #128: RepetitionPenaltyTest.AppliesLlamaSemantics ........................................   Passed    0.00 sec
+        Start 129: RepetitionPenaltyTest.AffectsGreedySelection
+129/305 Test #129: RepetitionPenaltyTest.AffectsGreedySelection .......................................   Passed    0.00 sec
+        Start 130: IntegrationTest.StreamPoolBasicUsage
+130/305 Test #130: IntegrationTest.StreamPoolBasicUsage ...............................................   Passed    0.14 sec
+        Start 131: IntegrationTest.CudaEventTiming
+131/305 Test #131: IntegrationTest.CudaEventTiming ....................................................   Passed    0.14 sec
+        Start 132: IntegrationTest.MemoryAlignment
+132/305 Test #132: IntegrationTest.MemoryAlignment ....................................................   Passed    0.15 sec
+        Start 133: IntegrationTest.KernelConfigAutoTune
+133/305 Test #133: IntegrationTest.KernelConfigAutoTune ...............................................   Passed    0.16 sec
+        Start 134: IntegrationTest.KVCacheMultipleSequences
+134/305 Test #134: IntegrationTest.KVCacheMultipleSequences ...........................................   Passed    0.14 sec
+        Start 135: IntegrationTest.TransformerLayerDimensions
+135/305 Test #135: IntegrationTest.TransformerLayerDimensions .........................................   Passed    0.16 sec
+        Start 136: IntegrationTest.GreedySamplingDeterministic
+136/305 Test #136: IntegrationTest.GreedySamplingDeterministic ........................................   Passed    0.20 sec
+        Start 137: IntegrationTest.TemperatureAffectsSampling
+137/305 Test #137: IntegrationTest.TemperatureAffectsSampling .........................................   Passed    0.17 sec
+        Start 138: IntegrationTest.GenerationStatsTracking
+138/305 Test #138: IntegrationTest.GenerationStatsTracking ............................................   Passed    0.15 sec
+        Start 139: RMSNormTest.BasicCorrectness
+139/305 Test #139: RMSNormTest.BasicCorrectness .......................................................   Passed    0.14 sec
+        Start 140: RMSNormTest.SmallHiddenDim
+140/305 Test #140: RMSNormTest.SmallHiddenDim .........................................................   Passed    0.16 sec
+        Start 141: RMSNormTest.LargeHiddenDim
+141/305 Test #141: RMSNormTest.LargeHiddenDim .........................................................   Passed    0.18 sec
+        Start 142: RMSNormTest.InPlaceVersion
+142/305 Test #142: RMSNormTest.InPlaceVersion .........................................................   Passed    0.16 sec
+        Start 143: RMSNormTest.FusedAddRMSNormMatchesSeparateKernels
+143/305 Test #143: RMSNormTest.FusedAddRMSNormMatchesSeparateKernels ..................................   Passed    0.14 sec
+        Start 144: AttentionTest.BasicDecodeAttention
+144/305 Test #144: AttentionTest.BasicDecodeAttention .................................................   Passed    0.16 sec
+        Start 145: AttentionTest.GQADecodeAttention
+145/305 Test #145: AttentionTest.GQADecodeAttention ...................................................   Passed    0.14 sec
+        Start 146: AttentionTest.BasicPrefillAttention
+146/305 Test #146: AttentionTest.BasicPrefillAttention ................................................   Passed    0.15 sec
+        Start 147: AttentionTest.GQAPrefillAttention
+147/305 Test #147: AttentionTest.GQAPrefillAttention ..................................................   Passed    0.16 sec
+        Start 148: AttentionTest.PrefillLayoutMatchesCpuReference
+148/305 Test #148: AttentionTest.PrefillLayoutMatchesCpuReference .....................................   Passed    0.19 sec
+        Start 149: AttentionTest.SoftmaxHandlesSeqLenBeyondSharedMemoryLimit
+149/305 Test #149: AttentionTest.SoftmaxHandlesSeqLenBeyondSharedMemoryLimit ..........................   Passed    0.25 sec
+        Start 150: AttentionTest.SoftmaxSumsToOne
+150/305 Test #150: AttentionTest.SoftmaxSumsToOne .....................................................   Passed    0.14 sec
+        Start 151: AttentionTest.GQAMappingDecodeMatchesCpuReference
+151/305 Test #151: AttentionTest.GQAMappingDecodeMatchesCpuReference ..................................   Passed    0.20 sec
+        Start 152: AttentionTest.GQADecodeMatchesCpuReference
+152/305 Test #152: AttentionTest.GQADecodeMatchesCpuReference .........................................   Passed    0.15 sec
+        Start 153: AttentionTest.LongSequenceDecodeMatchesCpuReference
+153/305 Test #153: AttentionTest.LongSequenceDecodeMatchesCpuReference ................................   Passed    0.20 sec
+        Start 154: AttentionTest.LongSequencePrefillMatchesCpuReference
+154/305 Test #154: AttentionTest.LongSequencePrefillMatchesCpuReference ...............................   Passed    0.24 sec
+        Start 155: AttentionTest.Llama32GQA32To8DecodeMatchesCpuReference
+155/305 Test #155: AttentionTest.Llama32GQA32To8DecodeMatchesCpuReference .............................   Passed    0.16 sec
+        Start 156: AttentionTest.MQA16To1DecodeMatchesCpuReference
+156/305 Test #156: AttentionTest.MQA16To1DecodeMatchesCpuReference ....................................   Passed    0.14 sec
+        Start 157: RoPETest.ApplyInplaceMatchesReference
+157/305 Test #157: RoPETest.ApplyInplaceMatchesReference ..............................................   Passed    0.16 sec
+        Start 158: RoPETest.PerTokenPositionsMatchReference
+158/305 Test #158: RoPETest.PerTokenPositionsMatchReference ...........................................   Passed    0.14 sec
+        Start 159: PagedKvTest.PagedScatterGatherRoundTrip
+159/305 Test #159: PagedKvTest.PagedScatterGatherRoundTrip ............................................   Passed    0.16 sec
+        Start 160: PagedKvTest.PagedScatterKVMatchesSeparateKernels
+160/305 Test #160: PagedKvTest.PagedScatterKVMatchesSeparateKernels ...................................   Passed    0.14 sec
+        Start 161: PagedKvTest.PagedScatterKVBatchMatchesRowwiseKernels
+161/305 Test #161: PagedKvTest.PagedScatterKVBatchMatchesRowwiseKernels ...............................   Passed    0.16 sec
+        Start 162: PagedKvTest.PagedGatherKVMatchesSeparateKernels
+162/305 Test #162: PagedKvTest.PagedGatherKVMatchesSeparateKernels ....................................   Passed    0.14 sec
+        Start 163: PagedKvTest.PagedGatherPartialVisibility
+163/305 Test #163: PagedKvTest.PagedGatherPartialVisibility ...........................................   Passed    0.16 sec
+        Start 164: PagedKvTest.PagedScatterWritesAtAbsolutePosition
+164/305 Test #164: PagedKvTest.PagedScatterWritesAtAbsolutePosition ...................................   Passed    0.15 sec
+        Start 165: PagedKvTest.InvalidBlockIdIsGuardedNotDereferenced
+165/305 Test #165: PagedKvTest.InvalidBlockIdIsGuardedNotDereferenced .................................   Passed    0.14 sec
+        Start 166: PagedKvTest.PagedLayersDoNotOverlap
+166/305 Test #166: PagedKvTest.PagedLayersDoNotOverlap ................................................   Passed    0.18 sec
+        Start 167: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+167/305 Test #167: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise ...........................   Passed    0.14 sec
+        Start 168: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+168/305 Test #168: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise ............................   Passed    0.15 sec
+        Start 169: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+169/305 Test #169: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise ..................   Passed    0.15 sec
+        Start 170: ElementwiseTest.AddBiasNonAlignedSizeCorrect
+170/305 Test #170: ElementwiseTest.AddBiasNonAlignedSizeCorrect .......................................   Passed    0.15 sec
+        Start 171: ElementwiseTest.AddBiasQKVMatchesSeparateKernels
+171/305 Test #171: ElementwiseTest.AddBiasQKVMatchesSeparateKernels ...................................   Passed    0.18 sec
+        Start 172: KVCacheTest.InitializationAllocatesMemory
+172/305 Test #172: KVCacheTest.InitializationAllocatesMemory ..........................................   Passed    0.18 sec
+        Start 173: KVCacheTest.AllocateSequenceReturnsValidId
+173/305 Test #173: KVCacheTest.AllocateSequenceReturnsValidId .........................................   Passed    0.14 sec
+        Start 174: KVCacheTest.AllocateMultipleSequences
+174/305 Test #174: KVCacheTest.AllocateMultipleSequences ..............................................   Passed    0.14 sec
+        Start 175: KVCacheTest.ExhaustionReturnsError
+175/305 Test #175: KVCacheTest.ExhaustionReturnsError .................................................   Passed    0.14 sec
+        Start 176: KVCacheTest.ReleaseSequenceFreesSlot
+176/305 Test #176: KVCacheTest.ReleaseSequenceFreesSlot ...............................................   Passed    0.14 sec
+        Start 177: KVCacheTest.GetCacheReturnsValidPointers
+177/305 Test #177: KVCacheTest.GetCacheReturnsValidPointers ...........................................   Passed    0.16 sec
+        Start 178: KVCacheTest.GetCacheForInvalidSequenceReturnsNull
+178/305 Test #178: KVCacheTest.GetCacheForInvalidSequenceReturnsNull ..................................   Passed    0.18 sec
+        Start 179: KVCacheTest.InvalidMaxLenReturnsError
+179/305 Test #179: KVCacheTest.InvalidMaxLenReturnsError ..............................................   Passed    0.16 sec
+        Start 180: KVCacheTest.MemoryAccountingIsCorrect
+180/305 Test #180: KVCacheTest.MemoryAccountingIsCorrect ..............................................   Passed    0.14 sec
+        Start 181: KVCacheTest.CreateFailsOnHugeAllocationWithoutLeak
+181/305 Test #181: KVCacheTest.CreateFailsOnHugeAllocationWithoutLeak .................................   Passed    0.14 sec
+        Start 182: KVCacheTest.AppendDoesNotAdvanceVisibleSequenceLength
+182/305 Test #182: KVCacheTest.AppendDoesNotAdvanceVisibleSequenceLength ..............................   Passed    0.14 sec
+        Start 183: KVCacheTest.InvalidLayerReturnsNullCachePointers
+183/305 Test #183: KVCacheTest.InvalidLayerReturnsNullCachePointers ...................................   Passed    0.16 sec
+        Start 184: KVCacheTest.InvalidAppendInputsDoNotAdvanceSequenceLength
+184/305 Test #184: KVCacheTest.InvalidAppendInputsDoNotAdvanceSequenceLength ..........................   Passed    0.34 sec
+        Start 185: KVCacheTest.AdvanceSeqLenFailsOnOverflow
+185/305 Test #185: KVCacheTest.AdvanceSeqLenFailsOnOverflow ...........................................   Passed    0.18 sec
+        Start 186: KVCacheTest.AdvanceSeqLenIgnoresNonPositiveValues
+186/305 Test #186: KVCacheTest.AdvanceSeqLenIgnoresNonPositiveValues ..................................   Passed    0.17 sec
+        Start 187: ModelLoaderContractTest.NonTiedOutputWeightLoads
+187/305 Test #187: ModelLoaderContractTest.NonTiedOutputWeightLoads ...................................   Passed    0.15 sec
+        Start 188: ModelLoaderContractTest.TiedOutputEmbeddingFallsBackToTokenEmbedding
+188/305 Test #188: ModelLoaderContractTest.TiedOutputEmbeddingFallsBackToTokenEmbedding ...............   Passed    0.16 sec
+        Start 189: ModelLoaderContractTest.QwenAttentionBiasTensorsLoad
+189/305 Test #189: ModelLoaderContractTest.QwenAttentionBiasTensorsLoad ...............................   Passed    0.18 sec
+        Start 190: ModelLoaderContractTest.TransposedWeightCopiesBuiltAndCorrect
+190/305 Test #190: ModelLoaderContractTest.TransposedWeightCopiesBuiltAndCorrect ......................   Passed    0.14 sec
+        Start 191: ModelLoaderContractTest.UnsupportedBiasTensorReturnsExplicitError
+191/305 Test #191: ModelLoaderContractTest.UnsupportedBiasTensorReturnsExplicitError ..................   Passed    0.00 sec
+        Start 192: GGUFTensorInfoTest.NumElementsReturnsZeroOnOverflow
+192/305 Test #192: GGUFTensorInfoTest.NumElementsReturnsZeroOnOverflow ................................   Passed    0.00 sec
+        Start 193: GGUFTensorInfoTest.CalculateSizeReturnsZeroOnOverflow
+193/305 Test #193: GGUFTensorInfoTest.CalculateSizeReturnsZeroOnOverflow ..............................   Passed    0.00 sec
+        Start 194: GGUFHeaderTest.OversizedArrayReturnsErrorInsteadOfThrowing
+194/305 Test #194: GGUFHeaderTest.OversizedArrayReturnsErrorInsteadOfThrowing .........................   Passed    0.00 sec
+        Start 195: GGUFHeaderTest.ExtractModelConfigIgnoresNumericArchitectureMetadata
+195/305 Test #195: GGUFHeaderTest.ExtractModelConfigIgnoresNumericArchitectureMetadata ................   Passed    0.00 sec
+        Start 196: GGUFHeaderTest.IncompleteRuntimeGGUFReturnsStructuredErrorWithoutThrowing
+196/305 Test #196: GGUFHeaderTest.IncompleteRuntimeGGUFReturnsStructuredErrorWithoutThrowing ..........   Passed    0.00 sec
+        Start 197: GGUFHeaderTest.ValidHeaderTruncatedTensorData
+197/305 Test #197: GGUFHeaderTest.ValidHeaderTruncatedTensorData ......................................   Passed    0.00 sec
+        Start 198: GGUFHeaderTest.ValidHeaderTruncatedMetadata
+198/305 Test #198: GGUFHeaderTest.ValidHeaderTruncatedMetadata ........................................   Passed    0.00 sec
+        Start 199: GGUFHeaderTest.HugeEntryCountsFailCleanlyWithoutThrowing
+199/305 Test #199: GGUFHeaderTest.HugeEntryCountsFailCleanlyWithoutThrowing ...........................   Passed    0.00 sec
+        Start 200: GGUFHeaderTest.HugeMetadataCountFailsCleanlyWithoutThrowing
+200/305 Test #200: GGUFHeaderTest.HugeMetadataCountFailsCleanlyWithoutThrowing ........................   Passed    0.00 sec
+        Start 201: GGUFHeaderTest.ValidHeader
+201/305 Test #201: GGUFHeaderTest.ValidHeader .........................................................   Passed    0.00 sec
+        Start 202: GGUFHeaderTest.InvalidMagic
+202/305 Test #202: GGUFHeaderTest.InvalidMagic ........................................................   Passed    0.00 sec
+        Start 203: GGUFHeaderTest.UnsupportedVersion
+203/305 Test #203: GGUFHeaderTest.UnsupportedVersion ..................................................   Passed    0.00 sec
+        Start 204: BinLoaderTest.InvalidMagic
+204/305 Test #204: BinLoaderTest.InvalidMagic .........................................................   Passed    0.00 sec
+        Start 205: BinLoaderTest.FileNotFound
+205/305 Test #205: BinLoaderTest.FileNotFound .........................................................   Passed    0.00 sec
+        Start 206: BinLoaderTest.GGUFLoadFailsOnMissingFile
+206/305 Test #206: BinLoaderTest.GGUFLoadFailsOnMissingFile ...........................................   Passed    0.00 sec
+        Start 207: BinLoaderTest.TruncatedHeader
+207/305 Test #207: BinLoaderTest.TruncatedHeader ......................................................   Passed    0.00 sec
+        Start 208: BinLoaderTest.DimensionMismatch
+208/305 Test #208: BinLoaderTest.DimensionMismatch ....................................................   Passed    0.00 sec
+        Start 209: PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle
+209/305 Test #209: PagedDirectTest.DirectMatchesLegacyBitwiseAndOracle ................................   Passed    0.35 sec
+        Start 210: PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows
+210/305 Test #210: PagedDirectTest.InvalidBlockIdsMatchLegacyZeroRows .................................   Passed    0.14 sec
+        Start 211: PagedDirectTest.EmptyVisibleWindowMatchesLegacy
+211/305 Test #211: PagedDirectTest.EmptyVisibleWindowMatchesLegacy ....................................   Passed    0.16 sec
+        Start 212: PagedDirectTest.ShortBlockTableIsGuardedWithoutFault
+212/305 Test #212: PagedDirectTest.ShortBlockTableIsGuardedWithoutFault ...............................   Passed    0.16 sec
+        Start 213: PagedDirectTest.MultiLayerPoolOffsetIsAddressable
+213/305 Test #213: PagedDirectTest.MultiLayerPoolOffsetIsAddressable ..................................   Passed    0.16 sec
+        Start 214: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped
+214/305 Test #214: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped .............................   Passed    0.16 sec
+        Start 215: PagedDispatchTest.DirectModeSkipsGather
+215/305 Test #215: PagedDispatchTest.DirectModeSkipsGather ............................................   Passed    0.14 sec
+        Start 216: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather
+216/305 Test #216: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather .....................   Passed    0.16 sec
+        Start 217: PagedDispatchTest.LegacyIsCaseInsensitive
+217/305 Test #217: PagedDispatchTest.LegacyIsCaseInsensitive ..........................................   Passed    0.15 sec
+        Start 218: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput
+218/305 Test #218: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput .......................   Passed    0.18 sec
+        Start 219: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps
+219/305 Test #219: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps ..................................   Passed    0.16 sec
+        Start 220: PagedDispatchTest.InvalidModeValueFailsLoudly
+220/305 Test #220: PagedDispatchTest.InvalidModeValueFailsLoudly ......................................   Passed    0.15 sec
+        Start 221: PagedDispatchTest.PrefillIgnoresTheSwitch
+221/305 Test #221: PagedDispatchTest.PrefillIgnoresTheSwitch ..........................................   Passed    0.18 sec
+        Start 222: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+222/305 Test #222: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath ............................   Passed    0.15 sec
+        Start 223: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+223/305 Test #223: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass .........   Passed    0.16 sec
+        Start 224: PagedDispatchTest.InvalidSplitKvValueFailsLoudly
+224/305 Test #224: PagedDispatchTest.InvalidSplitKvValueFailsLoudly ...................................   Passed    0.16 sec
+        Start 225: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+225/305 Test #225: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits ...................   Passed    0.16 sec
+        Start 226: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+226/305 Test #226: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...............   Passed    0.15 sec
+        Start 227: PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+227/305 Test #227: PagedDispatchTest.SplitKvEntryActuallyWritesPartials ...............................   Passed    0.17 sec
+        Start 228: PagedDispatchTest.SplitKvDoesNotAffectPrefill
+228/305 Test #228: PagedDispatchTest.SplitKvDoesNotAffectPrefill ......................................   Passed    0.16 sec
+        Start 229: PagedOracleKernelTest.ScatterGatherDecodeMatchesIndependentOracle
+229/305 Test #229: PagedOracleKernelTest.ScatterGatherDecodeMatchesIndependentOracle ..................   Passed    0.16 sec
+        Start 230: PagedOracleKernelTest.IncrementalScatterAtNonZeroPositionsMatchesOracle
+230/305 Test #230: PagedOracleKernelTest.IncrementalScatterAtNonZeroPositionsMatchesOracle ............   Passed    0.16 sec
+        Start 231: PagedOracleKernelTest.InvalidBlockIdMatchesZeroRowOracle
+231/305 Test #231: PagedOracleKernelTest.InvalidBlockIdMatchesZeroRowOracle ...........................   Passed    0.16 sec
+        Start 232: PagedOracleKernelTest.MultiLayerPoolOffsetIsolatedAndAddressable
+232/305 Test #232: PagedOracleKernelTest.MultiLayerPoolOffsetIsolatedAndAddressable ...................   Passed    0.15 sec
+        Start 233: PagedOracleLayerTest.ForwardPagedKVMatchesContiguousKVPerLayer
+233/305 Test #233: PagedOracleLayerTest.ForwardPagedKVMatchesContiguousKVPerLayer .....................   Passed    0.24 sec
+        Start 234: PagedOracleLayerTest.ForwardPagedRejectsInvalidGeometryAndShortBlockTable
+234/305 Test #234: PagedOracleLayerTest.ForwardPagedRejectsInvalidGeometryAndShortBlockTable ..........   Passed    0.17 sec
+        Start 235: PagedOracleContractTest.BlockTableLengthContractMatchesCeilDivision
+235/305 Test #235: PagedOracleContractTest.BlockTableLengthContractMatchesCeilDivision ................   Passed    0.00 sec
+        Start 236: PagedOracleContractTest.FrozenAddressFormulaIsSelfConsistent
+236/305 Test #236: PagedOracleContractTest.FrozenAddressFormulaIsSelfConsistent .......................   Passed    0.00 sec
+        Start 237: DequantizeQ4_0.NullPointerFails
+237/305 Test #237: DequantizeQ4_0.NullPointerFails ....................................................   Passed    0.00 sec
+        Start 238: DequantizeQ4_0.MatchesGGMLSplitHalfLayout
+238/305 Test #238: DequantizeQ4_0.MatchesGGMLSplitHalfLayout ..........................................   Passed    0.00 sec
+        Start 239: DequantizeQ5_0.NullPointerFails
+239/305 Test #239: DequantizeQ5_0.NullPointerFails ....................................................   Passed    0.00 sec
+        Start 240: DequantizeQ5_0.MatchesReferenceOnSyntheticBlock
+240/305 Test #240: DequantizeQ5_0.MatchesReferenceOnSyntheticBlock ....................................   Passed    0.00 sec
+        Start 241: DequantizeQ4_K.NullPointerFails
+241/305 Test #241: DequantizeQ4_K.NullPointerFails ....................................................   Passed    0.00 sec
+        Start 242: DequantizeQ4_K.MatchesReferenceOnSyntheticBlock
+242/305 Test #242: DequantizeQ4_K.MatchesReferenceOnSyntheticBlock ....................................   Passed    0.00 sec
+        Start 243: DequantizeQ6_K.NullPointerFails
+243/305 Test #243: DequantizeQ6_K.NullPointerFails ....................................................   Passed    0.00 sec
+        Start 244: DequantizeQ6_K.MatchesReferenceOnSyntheticBlock
+244/305 Test #244: DequantizeQ6_K.MatchesReferenceOnSyntheticBlock ....................................   Passed    0.00 sec
+        Start 245: GGUFRealModelTest.ConfigMatchesQwen25HalfB
+245/305 Test #245: GGUFRealModelTest.ConfigMatchesQwen25HalfB .........................................   Passed    0.03 sec
+        Start 246: GGUFRealModelTest.FirstBlocksMatchPythonReference
+246/305 Test #246: GGUFRealModelTest.FirstBlocksMatchPythonReference ..................................   Passed    0.11 sec
+        Start 247: GGUFRealModelTest.WeightW8A16RoundTripPreservesValues
+247/305 Test #247: GGUFRealModelTest.WeightW8A16RoundTripPreservesValues ..............................   Passed    0.04 sec
+        Start 248: W8A16Quantize.TinyNonZeroGroupKeepsNonUnitScale
+248/305 Test #248: W8A16Quantize.TinyNonZeroGroupKeepsNonUnitScale ....................................   Passed    0.00 sec
+        Start 249: Tokenizer.ByteEncodingTable
+249/305 Test #249: Tokenizer.ByteEncodingTable ........................................................   Passed    0.00 sec
+        Start 250: Tokenizer.DecodeUtf8CodepointsFallsBackPerByteOnInvalidContinuation
+250/305 Test #250: Tokenizer.DecodeUtf8CodepointsFallsBackPerByteOnInvalidContinuation ................   Passed    0.00 sec
+        Start 251: Tokenizer.SyntheticEncode
+251/305 Test #251: Tokenizer.SyntheticEncode ..........................................................   Passed    0.00 sec
+        Start 252: Tokenizer.MissingSpecialIdsDefaultToMinusOne
+252/305 Test #252: Tokenizer.MissingSpecialIdsDefaultToMinusOne .......................................   Passed    0.00 sec
+        Start 253: TokenizerRealModel.DifferentialAgainstHuggingFace
+253/305 Test #253: TokenizerRealModel.DifferentialAgainstHuggingFace ..................................   Passed    0.07 sec
+        Start 254: TokenizerRealModel.RoundTripDecode
+254/305 Test #254: TokenizerRealModel.RoundTripDecode .................................................   Passed    0.08 sec
+        Start 255: TransformerTest.AttentionDecodeVsPrefillSingleToken
+255/305 Test #255: TransformerTest.AttentionDecodeVsPrefillSingleToken ................................   Passed    0.15 sec
+        Start 256: TransformerTest.KeyProjectionUsesItsOwnGroupSize
+256/305 Test #256: TransformerTest.KeyProjectionUsesItsOwnGroupSize ...................................   Passed    0.15 sec
+        Start 257: TransformerTest.ContinuousFusedEpilogueRejectsCacheOverflow
+257/305 Test #257: TransformerTest.ContinuousFusedEpilogueRejectsCacheOverflow ........................   Passed    0.17 sec
+        Start 258: TransformerTest.KVCacheAppendRetrieve
+258/305 Test #258: TransformerTest.KVCacheAppendRetrieve ..............................................   Passed    0.29 sec
+        Start 259: QuantizedWeightTest.DefaultConstructorCreatesInvalidWeight
+259/305 Test #259: QuantizedWeightTest.DefaultConstructorCreatesInvalidWeight .........................   Passed    0.00 sec
+        Start 260: QuantizedWeightTest.ScaleDimensionsCalculation
+260/305 Test #260: QuantizedWeightTest.ScaleDimensionsCalculation .....................................   Passed    0.00 sec
+        Start 261: QuantizedWeightTest.ScaleDimensionsWithNonDivisible
+261/305 Test #261: QuantizedWeightTest.ScaleDimensionsWithNonDivisible ................................   Passed    0.00 sec
+        Start 262: QuantizedWeightTest.MemorySizeCalculation
+262/305 Test #262: QuantizedWeightTest.MemorySizeCalculation ..........................................   Passed    0.00 sec
+        Start 263: ModelConfigTest.DefaultValues
+263/305 Test #263: ModelConfigTest.DefaultValues ......................................................   Passed    0.00 sec
+        Start 264: GenerationConfigTest.DefaultValues
+264/305 Test #264: GenerationConfigTest.DefaultValues .................................................   Passed    0.00 sec
+        Start 265: KVCacheConfigTest.DefaultValues
+265/305 Test #265: KVCacheConfigTest.DefaultValues ....................................................   Passed    0.00 sec
+        Start 266: ValidateModelConfigTest.AcceptsRealisticGqaConfig
+266/305 Test #266: ValidateModelConfigTest.AcceptsRealisticGqaConfig ..................................   Passed    0.00 sec
+        Start 267: ValidateModelConfigTest.AcceptsMhaConfig
+267/305 Test #267: ValidateModelConfigTest.AcceptsMhaConfig ...........................................   Passed    0.00 sec
+        Start 268: ValidateModelConfigTest.AcceptsMqaConfig
+268/305 Test #268: ValidateModelConfigTest.AcceptsMqaConfig ...........................................   Passed    0.00 sec
+        Start 269: ValidateModelConfigTest.RejectsHeadCountsThatWouldOverrunKvHead
+269/305 Test #269: ValidateModelConfigTest.RejectsHeadCountsThatWouldOverrunKvHead ....................   Passed    0.00 sec
+        Start 270: ValidateModelConfigTest.RejectsAllNonDivisibleHeadCounts
+270/305 Test #270: ValidateModelConfigTest.RejectsAllNonDivisibleHeadCounts ...........................   Passed    0.00 sec
+        Start 271: ValidateModelConfigTest.RejectsHiddenDimNotDivisibleByHeads
+271/305 Test #271: ValidateModelConfigTest.RejectsHiddenDimNotDivisibleByHeads ........................   Passed    0.00 sec
+        Start 272: ValidateModelConfigTest.RejectsOddHeadDim
+272/305 Test #272: ValidateModelConfigTest.RejectsOddHeadDim ..........................................   Passed    0.00 sec
+        Start 273: ValidateModelConfigTest.RejectsNonPositiveDimensions
+273/305 Test #273: ValidateModelConfigTest.RejectsNonPositiveDimensions ...............................   Passed    0.00 sec
+        Start 274: ValidateModelConfigTest.RejectsNonPositiveRmsNormEps
+274/305 Test #274: ValidateModelConfigTest.RejectsNonPositiveRmsNormEps ...............................   Passed    0.00 sec
+        Start 275: ModelConfigBoundaryTest.TinyLlmLoadRejectsNonDivisibleHeadCounts
+275/305 Test #275: ModelConfigBoundaryTest.TinyLlmLoadRejectsNonDivisibleHeadCounts ...................   Passed    0.00 sec
+        Start 276: ModelConfigBoundaryTest.TinyLlmLoadDoesNotRejectValidGeometry
+276/305 Test #276: ModelConfigBoundaryTest.TinyLlmLoadDoesNotRejectValidGeometry ......................   Passed    0.00 sec
+        Start 277: W8A16MatMulTest.SmallMatrixCorrectness
+277/305 Test #277: W8A16MatMulTest.SmallMatrixCorrectness .............................................   Passed    0.31 sec
+        Start 278: W8A16MatMulTest.EdgeCaseM1
+278/305 Test #278: W8A16MatMulTest.EdgeCaseM1 .........................................................   Passed    0.14 sec
+        Start 279: W8A16MatMulTest.EdgeCaseN1
+279/305 Test #279: W8A16MatMulTest.EdgeCaseN1 .........................................................   Passed    0.15 sec
+        Start 280: W8A16MatMulTest.NonAlignedDimensions
+280/305 Test #280: W8A16MatMulTest.NonAlignedDimensions ...............................................   Passed    0.14 sec
+        Start 281: W8A16MatMulTest.LargeMatrixTiledMatchesReference
+281/305 Test #281: W8A16MatMulTest.LargeMatrixTiledMatchesReference ...................................   Passed    0.15 sec
+        Start 282: W8A16MatMulTest.Fp16MatmulM1MatchesReference
+282/305 Test #282: W8A16MatMulTest.Fp16MatmulM1MatchesReference .......................................   Passed    0.15 sec
+        Start 283: W8A16MatMulTest.Fp16MatmulM4FallsBackToReference
+283/305 Test #283: W8A16MatMulTest.Fp16MatmulM4FallsBackToReference ...................................   Passed    0.14 sec
+        Start 284: W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference
+284/305 Test #284: W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference .............................   Passed    0.14 sec
+        Start 285: W8A16MatMulTest.TransposedFastPathMatchesCpuReference
+285/305 Test #285: W8A16MatMulTest.TransposedFastPathMatchesCpuReference ..............................   Passed    0.18 sec
+        Start 286: W8A16MatMulTest.SmallMTransposedMatchesCpuReference
+286/305 Test #286: W8A16MatMulTest.SmallMTransposedMatchesCpuReference ................................   Passed    0.57 sec
+        Start 287: W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries
+287/305 Test #287: W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries ............................   Passed    0.19 sec
+        Start 288: W8A16MatMulTest.SmallMNonTemplateMValuesFallBack
+288/305 Test #288: W8A16MatMulTest.SmallMNonTemplateMValuesFallBack ...................................   Passed    0.27 sec
+        Start 289: W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical
+289/305 Test #289: W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical ...........................   Passed    0.27 sec
+        Start 290: W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM
+290/305 Test #290: W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM ................................   Passed    0.26 sec
+        Start 291: W8A16MatMulTest.FusedSharedInputM1ArchGate
+291/305 Test #291: W8A16MatMulTest.FusedSharedInputM1ArchGate .........................................   Passed    0.14 sec
+        Start 292: W8A16MatMulTest.SmallMZeroAndExtremeInputs
+292/305 Test #292: W8A16MatMulTest.SmallMZeroAndExtremeInputs .........................................   Passed    0.14 sec
+        Start 293: W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers
+293/305 Test #293: W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers ..........................   Passed    0.14 sec
+        Start 294: W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows
+294/305 Test #294: W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows ..........................   Passed    0.16 sec
+        Start 295: W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed
+295/305 Test #295: W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed ............................   Passed    0.15 sec
+        Start 296: W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch
+296/305 Test #296: W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch .......................   Passed    0.24 sec
+        Start 297: W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise
+297/305 Test #297: W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise ....................   Passed    0.22 sec
+        Start 298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+298/305 Test #298: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise ...............   Passed    0.18 sec
+        Start 299: W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming
+299/305 Test #299: W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming .......................   Passed    0.14 sec
+        Start 300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+300/305 Test #300: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming ......................   Passed    0.14 sec
+        Start 301: W8A16MatMulTest.PermutedEntryNonConformingFallsBack
+301/305 Test #301: W8A16MatMulTest.PermutedEntryNonConformingFallsBack ................................   Passed    0.14 sec
+        Start 302: W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted
+302/305 Test #302: W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted .................   Passed    0.16 sec
+        Start 303: W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise
+303/305 Test #303: W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise .....................   Passed    0.28 sec
+        Start 304: W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise
+304/305 Test #304: W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise .......   Passed    0.28 sec
+        Start 305: W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming
+305/305 Test #305: W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming .............................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 305
+
+Total Test time (real) = 128.62 sec
+
+The following tests did not run:
+	 75 - SecondModelTest.LoadsAndGeneratesWithDistinctGQA (Skipped)

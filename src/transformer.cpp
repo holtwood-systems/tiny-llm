@@ -125,9 +125,14 @@ bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, 
 }
 
 bool tryFusedGateUpSiluProjection(const TransformerWeights &weights, const half *x, half *gate,
-                                  int rows, int intermediate_dim, int hidden_dim,
-                                  cudaStream_t stream) {
+                                  half *gate_lane_permuted, int rows, int intermediate_dim,
+                                  int hidden_dim, cudaStream_t stream) {
     if (weights.w1.group_size != weights.w3.group_size) return false;
+    if (gate_lane_permuted != nullptr) {
+        return kernels::w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+            x, weights.w1.data_t, weights.w1.scales_t, weights.w3.data_t, weights.w3.scales_t, gate,
+            gate_lane_permuted, intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
+    }
     return kernels::w8a16_matmul2_silu_mul_same_input_permuted(
         x, weights.w1.data_t, weights.w1.scales_t, weights.w3.data_t, weights.w3.scales_t, gate,
         intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
@@ -151,6 +156,13 @@ bool isSupportedLaneInputSmallM(int rows) {
     // 生产实测 M=1/2 的 pack+GEMV 净收益为负；只有 M=4/8 的 input 向量读取
     // 收益足以覆盖 pack 成本（见 down-input lane-permutation 证据报告）。
     return rows == 4 || rows == 8;
+}
+
+bool isLaneInputDownCandidate(const TransformerWeights &weights, int rows, int intermediate_dim) {
+    return isCc12() && isSupportedLaneInputSmallM(rows) && (intermediate_dim % 128) == 0 &&
+           (weights.w2.group_size % 128) == 0 && weights.w2.data != nullptr &&
+           weights.w2.scales != nullptr && weights.w2.data_t != nullptr &&
+           weights.w2.scales_t != nullptr;
 }
 
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
@@ -947,32 +959,33 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
 
 void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
                                    cudaStream_t stream) {
-    feedForwardPreDown(x, num_tokens, stream);
+    feedForwardPreDown(x, num_tokens, stream, false);
     feedForwardDown(output, num_tokens, stream);
 }
 
 void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, int num_tokens,
                                            cudaStream_t stream) {
-    feedForwardPreDown(x, num_tokens, stream);
+    const bool gate_perm_ready = feedForwardPreDown(x, num_tokens, stream, true);
 
     const int hidden_dim = config_.hidden_dim;
     const int intermediate_dim = config_.intermediate_dim;
-    // small-M batch decode：先把 down input 纯复制为 lane-permuted scratch，再用
-    // bitwise 等价的向量 input residual kernel。原 ffn_gate 标准布局保持不变，
-    // 任一分流不支持时仍可无损回退原 matmul+add 链；pack 成本计入生产路径。
+    // small-M batch decode：优先直接消费 gate/up+SiLU producer 双写的 lane-permuted
+    // scratch；producer 未走双写 fast path 时保留独立 pack fallback。原 ffn_gate
+    // standard 布局始终存在，任一分流不支持时仍可无损回退原 matmul+add 链。
     const bool laneinput_candidate =
-        isCc12() && isSupportedLaneInputSmallM(num_tokens) && (intermediate_dim % 128) == 0 &&
-        (weights_.w2.group_size % 128) == 0 && weights_.w2.data != nullptr &&
-        weights_.w2.scales != nullptr && weights_.w2.data_t != nullptr &&
-        weights_.w2.scales_t != nullptr;
-    if (laneinput_candidate &&
-        kernels::w8a16_pack_input_lane_permuted(ws_->ffn_gate, ws_->ffn_gate_perm, num_tokens,
-                                                intermediate_dim, stream) &&
-        kernels::w8a16_matmul_laneinput_permuted_residual(
-            ws_->ffn_gate_perm, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
-            weights_.w2.scales_t, hidden_states, num_tokens, hidden_dim, intermediate_dim,
-            weights_.w2.group_size, stream)) {
-        return;
+        isLaneInputDownCandidate(weights_, num_tokens, intermediate_dim);
+    if (laneinput_candidate) {
+        const bool perm_input_ready =
+            gate_perm_ready ||
+            kernels::w8a16_pack_input_lane_permuted(ws_->ffn_gate, ws_->ffn_gate_perm, num_tokens,
+                                                    intermediate_dim, stream);
+        if (perm_input_ready &&
+            kernels::w8a16_matmul_laneinput_permuted_residual(
+                ws_->ffn_gate_perm, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
+                weights_.w2.scales_t, hidden_states, num_tokens, hidden_dim, intermediate_dim,
+                weights_.w2.group_size, stream)) {
+            return;
+        }
     }
     if (kernels::w8a16_matmul_permuted_residual(ws_->ffn_gate, weights_.w2.data, weights_.w2.scales,
                                                 weights_.w2.data_t, weights_.w2.scales_t,
@@ -985,7 +998,8 @@ void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, i
     kernels::add_inplace(hidden_states, ws_->ffn_output, num_tokens * hidden_dim, stream);
 }
 
-void TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream) {
+bool TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream,
+                                          bool allow_lane_permuted) {
     int hidden_dim = config_.hidden_dim;
     int intermediate_dim = config_.intermediate_dim;
     // 修复：group_size 各用各的（同 attention() 内说明）
@@ -997,26 +1011,32 @@ void TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStr
 
     // Gate/up projection + SiLU-mul。fast small-M permuted 路径可把 elementwise
     // epilogue 并入同一个 kernel；不支持时保留原 fused/separate projection + silu 链。
-    if (!tryFusedGateUpSiluProjection(weights_, x, ws_->ffn_gate, num_tokens, intermediate_dim,
-                                      hidden_dim, stream)) {
-        // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-        if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
-                                      intermediate_dim, hidden_dim, stream)) {
-            kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales,
-                                           weights_.w1.data_t, weights_.w1.scales_t, ws_->ffn_gate,
-                                           num_tokens, intermediate_dim, hidden_dim,
-                                           weights_.w1.group_size, stream);
-
-            // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-            kernels::w8a16_matmul_permuted(
-                x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t, weights_.w3.scales_t,
-                ws_->ffn_up, num_tokens, intermediate_dim, hidden_dim, weights_.w3.group_size,
-                stream);
-        }
-
-        // SiLU activation and element-wise multiply
-        kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);
+    const bool write_lane_permuted =
+        allow_lane_permuted && isLaneInputDownCandidate(weights_, num_tokens, intermediate_dim);
+    if (tryFusedGateUpSiluProjection(weights_, x, ws_->ffn_gate,
+                                     write_lane_permuted ? ws_->ffn_gate_perm : nullptr, num_tokens,
+                                     intermediate_dim, hidden_dim, stream)) {
+        return write_lane_permuted;
     }
+
+    // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
+    if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
+                                  intermediate_dim, hidden_dim, stream)) {
+        kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
+                                       weights_.w1.scales_t, ws_->ffn_gate, num_tokens,
+                                       intermediate_dim, hidden_dim, weights_.w1.group_size,
+                                       stream);
+
+        // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
+        kernels::w8a16_matmul_permuted(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
+                                       weights_.w3.scales_t, ws_->ffn_up, num_tokens,
+                                       intermediate_dim, hidden_dim, weights_.w3.group_size,
+                                       stream);
+    }
+
+    // SiLU activation and element-wise multiply
+    kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);
+    return false;
 }
 
 void TransformerLayer::feedForwardDown(half *output, int num_tokens, cudaStream_t stream) {

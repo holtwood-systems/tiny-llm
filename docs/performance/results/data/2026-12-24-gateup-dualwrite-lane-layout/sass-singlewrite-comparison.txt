@@ -1,0 +1,27 @@
+gate/up+SiLU sm_120 SASS structural comparison for final hybrid specialization
+baseline object: fc2ad3e libtiny_llm_base.a; final object: patched build-sm120
+singlewrite uses DUALWRITE=false; dualwrite uses DUALWRITE=true plus a runtime null fallback branch
+normalized instruction stream strips SASS addresses/encoding and hex immediates, then compares instruction text
+M  baseline_lines  final_singlewrite_lines  final_dualwrite_lines  baseline_LDG  single_LDG  dual_LDG  baseline_STG  single_STG  dual_STG  singlewrite_norm_equal
+1 917 917 1125 24 24 24 1 1 2 True
+2 949 949 1109 24 24 12 2 2 3 True
+4 1365 1365 1685 40 40 20 4 4 5 True
+8 2165 2165 2805 72 72 36 8 8 9 True
+
+resource usage (final):
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi8ELb0EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:48 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi8ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:48 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi4ELb0EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi4ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi2ELb0EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi2ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi1ELb0EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi1ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0

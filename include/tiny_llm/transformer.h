@@ -146,7 +146,11 @@ class TransformerLayer {
                              cudaStream_t stream);
 
     // feedForward 内部拆分：pre-down 完成 gate/up 投影与 SiLU-mul，down 完成 w2 投影。
-    void feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream);
+    // 返回 true 表示本步同时生成了可给 down laneinput fast path 消费的 ffn_gate_perm。
+    // 只有 residual fast path 会消费该 scratch；非 residual feedForward 必须传 false，
+    // 避免为无人消费的第二布局付出双写成本。
+    bool feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream,
+                            bool allow_lane_permuted);
     void feedForwardDown(half *output, int num_tokens, cudaStream_t stream);
 
     // RMSNorm helper

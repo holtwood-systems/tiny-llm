@@ -7,6 +7,12 @@
 > M=4/8：B=8 production CUDA Graph wall median -14.57%，B=4 median -8.80%；M=1/2 的真实模型
 > 配对证据为负或不稳定，已明确排除。**
 
+> **后续更新（同日）：** production fast path 的独立 pack 节点已由 gate/up+SiLU
+> producer 双写消除；独立 pack 仍保留为 fallback。本文仍准确记录首次两段式落地的
+> 对照证据与 M=1/2 排除依据，但“每层一个 pack”不再是当前 Qwen production fast path
+> 的最终形态。后续证据见
+> [gate/up 双写 lane-permuted down input](2026-12-24-rtx5070ti-gateup-dualwrite-lane-layout.md)。
+
 ## 1. 环境与 provenance
 
 | 项 | 值 |
@@ -137,7 +143,8 @@ B=1 使用 `tiny_llm_bench` continuous KV CUDA Graph paired bench（每轮 8 次
 
 - 首次落地选择独立 pack，而不是让 gate/up+SiLU epilogue 直接写 permuted layout。
   直接写能省 24 个 pack 节点，但会让 `ffn_gate` 的布局依赖下游 fast path 是否成功，
-  fallback 不再无损，调试可见性也下降。pack 成本已计入本文所有生产收益。
+  fallback 不再无损，调试可见性也下降。pack 成本已计入本文所有生产收益。后续双写
+  方案保留 standard output，因此消除了 production fast path 的 pack，见文首后续更新。
 - `ffn_gate_perm` 只在共享 `LayerWorkspace` 中按 small-M 上限 8 行分配一份；Qwen2.5-0.5B
   约 76 KiB，不按 24 层复制。prefill 不复制大 scratch。
 - o projection 的 prototype M=8 也有潜在收益，但 `attn_buf` producer/consumer 边界
@@ -149,8 +156,8 @@ B=1 使用 `tiny_llm_bench` continuous KV CUDA Graph paired bench（每轮 8 次
 
 ## 9. 重访触发
 
-- 若能重新定义 gate/up+SiLU 输出布局契约，使 fallback 仍安全，可评估把 permutation
-  融入 epilogue、删除 pack 节点。
+- 删除 pack 节点已由后续双写方案完成；若要进一步只写 permuted、省略 standard store，
+  必须先重新定义 gate/up+SiLU 输出布局契约与 fallback 语义。
 - 若要启用 oproj input permutation、新架构、非 2 幂 batch 或更大 batch，必须重新做
   bitwise、CUPTI 与 production paired wall。
 - 若未来编译器/generated code 改变 standard-input kernel 的 load 向量化行为，M=4/8

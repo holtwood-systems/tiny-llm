@@ -1,0 +1,8 @@
+B=8 codegen variant A/B: unified runtime null branch vs if constexpr split removal
+order: unified r1, split r1, split r2, unified r2; TLLM_FFI_CUDA_GRAPHS=0; prompt448; 8 measured decode steps per process
+unified is the retained dual-write codegen shape; split removes the null fallback with if constexpr
+artifact  gateup_med_us  total_med_us  gateup_steps_us  final_checksum
+attrib-b8-codegen-split-r1.csv.gz 603.457 2831.760 [613.1, 609.4, 603.9, 605.6, 601.6, 599.6, 603.0, 601.1] 8792930445340837763
+attrib-b8-codegen-split-r2.csv.gz 604.920 2838.239 [615.6, 605.2, 604.9, 609.4, 604.0, 601.5, 604.9, 604.2] 8792930445340837763
+attrib-b8-codegen-unified-r1.csv.gz 540.381 2770.417 [546.2, 539.8, 541.0, 541.4, 541.0, 538.1, 539.5, 535.5] 8792930445340837763
+attrib-b8-codegen-unified-r2.csv.gz 536.401 2759.151 [547.3, 539.4, 537.5, 536.9, 535.9, 534.7, 534.7, 534.8] 8792930445340837763

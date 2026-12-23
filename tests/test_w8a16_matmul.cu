@@ -1315,7 +1315,8 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
 
 // gate/up + SiLU-mul epilogue：必须与现行 fused projection（含 half 写回）后再执行
 // silu_mul_inplace 的两阶段链逐位一致。
-static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int group_size) {
+static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int group_size,
+                                                   bool dualwrite = false) {
     const int num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(1042 + M + N);
@@ -1367,6 +1368,7 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
     DeviceBuffer<half>   d_gate_ref(M * N);
     DeviceBuffer<half>   d_up_ref(M * N);
     DeviceBuffer<half>   d_gate_fused(M * N);
+    DeviceBuffer<half>   d_gate_perm(M * N);
 
     d_input.copyFromHost(input.data(), M * K);
     d_gate_weight_p.copyFromHost(gate_weight_p.data(), N * K);
@@ -1379,9 +1381,15 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
         d_up_weight_p.data(), d_up_scales_t.data(), d_up_ref.data(), N, M, K, group_size));
     silu_mul_inplace(d_gate_ref.data(), d_up_ref.data(), M * N);
 
-    ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted(
-        d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
-        d_up_scales_t.data(), d_gate_fused.data(), N, M, K, group_size));
+    if (dualwrite) {
+        ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+            d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
+            d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(), N, M, K, group_size));
+    } else {
+        ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted(
+            d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
+            d_up_scales_t.data(), d_gate_fused.data(), N, M, K, group_size));
+    }
     cudaDeviceSynchronize();
     ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 
@@ -1401,6 +1409,16 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
         }
     }
     EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K;
+
+    if (dualwrite) {
+        const std::vector<half> expected_perm = permuteInputLaneRows(ref, M, N);
+        std::vector<half>       perm(M * N);
+        d_gate_perm.copyToHost(perm.data(), M * N);
+        cudaDeviceSynchronize();
+        for (size_t i = 0; i < perm.size(); ++i)
+            ASSERT_EQ(memcmp(&perm[i], &expected_perm[i], sizeof(half)), 0)
+                << "dualwrite permuted mismatch at flat idx " << i;
+    }
 }
 
 TEST_F(W8A16MatMulTest, GateUpSiluEpilogueMatchesProjectionSiluBitwise) {
@@ -1417,6 +1435,21 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueMatchesProjectionSiluBitwise) {
     // 奇数 N 覆盖 warp/block 尾；非生产 K/gs 覆盖同一向量布局门控边界。
     expectGateUpSiluEpilogueBitwiseMatches(4, 513, 256, 128);
     expectGateUpSiluEpilogueBitwiseMatches(2, 896, 896, 256);
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "gate/up SiLU epilogue is gated to cc 12.x";
+    }
+    for (int M : {1, 2, 4, 8}) {
+        expectGateUpSiluEpilogueBitwiseMatches(M, 4864, 896, 128, /*dualwrite=*/true);
+    }
+    expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true);
+    expectGateUpSiluEpilogueBitwiseMatches(4, 896, 896, 256, /*dualwrite=*/true);
 }
 
 TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
@@ -1436,4 +1469,24 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
         input.data(), nullptr, scales.data(), weight.data(), scales.data(), out.data(), N, 1, K,
         group_size));
+
+    DeviceBuffer<half> out_perm(3 * N);
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        nullptr, N, 1, K, group_size));
+    // dualwrite 的第二输出按 128-k lane 组布局，N=64 不满足；M=3 也不是 small-M fast path。
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        out_perm.data(), N, 1, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        out_perm.data(), N, 3, K, group_size));
+
+    constexpr int        N128 = 128;
+    DeviceBuffer<half>   scales128(N128 * (K / group_size)), out128(3 * N128),
+        out_perm128(3 * N128);
+    DeviceBuffer<int8_t> weight128(N128 * K);
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+        input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),
+        out128.data(), out128.data(), N128, 1, K, group_size));
 }

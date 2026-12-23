@@ -808,12 +808,12 @@ __global__ void w8a16_matmul_smallm_fused_permuted_kernel(const half *__restrict
 // shared memory 交换，sm_120 实测总 warp 数减半反而提高在途字节与 batch small-M
 // 效率，因此采用该布局。GEMV 归约后先 round 到 half，再按 silu_mul_inplace 的
 // 同一浮点操作顺序写最终 gate。
-template <int MVAL>
+template <int MVAL, bool DUALWRITE>
 __global__ void w8a16_matmul_smallm_gateup_silu_permuted_kernel(
     const half *__restrict__ input, const int8_t *__restrict__ gate_weight_p,
     const half *__restrict__ gate_scales_t, const int8_t *__restrict__ up_weight_p,
-    const half *__restrict__ up_scales_t, half *__restrict__ output, int N, int K,
-    int group_size) {
+    const half *__restrict__ up_scales_t, half *__restrict__ output,
+    half *__restrict__ output_lane_permuted, int N, int K, int group_size) {
     const int warps_per_block = blockDim.x / 32;
     const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
     if (col >= N) return;
@@ -856,17 +856,64 @@ __global__ void w8a16_matmul_smallm_gateup_silu_permuted_kernel(
         }
     }
 
+    const auto store_singlewrite = [&] {
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) {
+            const float sum_gate = warp_reduce_sum(acc_gate[m]);
+            const float sum_up = warp_reduce_sum(acc_up[m]);
+            if (lane == 0) {
+                // 先复现原 GEMV 写回的 half round，再进入 elementwise epilogue。
+                const float g = __half2float(__float2half(sum_gate));
+                const float u = __half2float(__float2half(sum_up));
+                const float silu = g / (1.0f + expf(-g));
+                output[(size_t)m * N + col] = __float2half(silu * u);
+            }
+        }
+    };
+    if constexpr (!DUALWRITE) {
+        store_singlewrite();
+        return;
+    }
+    // host 分派不会给 dual-write instantiation 传 nullptr；该运行时分支不是为了生产
+    // fallback，而是 nvcc 13.3/sm_120 上实测更快的 unified codegen 形态，不能“清理”。
+    if (output_lane_permuted == nullptr) {
+        store_singlewrite();
+        return;
+    }
+
+    // 双写时每行仍只在 lane0 计算一次 epilogue，然后把同一 half bit 广播给
+    // 负责 standard/permuted 两个 store 的 lane。这样 M 行的两份布局可以用一次
+    // predicated store 写出，避免 lane0 串行发射 2*M 条半字 store；每个 bit 仍与
+    // 单写路径完全相同。
+    unsigned short my_bits = 0;
 #pragma unroll
     for (int m = 0; m < MVAL; ++m) {
         const float sum_gate = warp_reduce_sum(acc_gate[m]);
         const float sum_up = warp_reduce_sum(acc_up[m]);
+        half          activated = __ushort_as_half(0);
         if (lane == 0) {
-            // 先复现原 GEMV 写回的 half round，再进入 elementwise epilogue。
             const float g = __half2float(__float2half(sum_gate));
             const float u = __half2float(__float2half(sum_up));
             const float silu = g / (1.0f + expf(-g));
-            output[(size_t)m * N + col] = __float2half(silu * u);
+            activated = __float2half(silu * u);
         }
+        const unsigned short bits = __shfl_sync(FULL_MASK, __half_as_ushort(activated), 0);
+        if (lane == m || lane == m + MVAL) {
+            my_bits = bits;
+        }
+    }
+
+    const size_t r = static_cast<size_t>(col);
+    const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+    half          *dst = nullptr;
+    if (lane < MVAL) {
+        dst = output + (size_t)lane * N + col;
+    } else if (lane < 2 * MVAL) {
+        const int m = lane - MVAL;
+        dst = output_lane_permuted + (size_t)m * N + pos;
+    }
+    if (dst != nullptr) {
+        *dst = __ushort_as_half(my_bits);
     }
 }
 
@@ -985,16 +1032,41 @@ bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight
     return launchSmallMFused<2>(input, ops, M, K, group_size, stream);
 }
 
-bool w8a16_matmul2_silu_mul_same_input_permuted(
-    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
-    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
-    int group_size, cudaStream_t stream) {
+template <int MVAL>
+static bool launchGateUpSiluPermutedKernel(const half *input, const int8_t *gate_weight_t,
+                                           const half *gate_scales_t, const int8_t *up_weight_t,
+                                           const half *up_scales_t, half *output,
+                                           half *output_lane_permuted, int N, int K,
+                                           int group_size, dim3 grid, dim3 block,
+                                           cudaStream_t stream) {
+    if (output_lane_permuted != nullptr) {
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<MVAL, true>
+            <<<grid, block, 0, stream>>>(input, gate_weight_t, gate_scales_t, up_weight_t,
+                                         up_scales_t, output, output_lane_permuted, N, K,
+                                         group_size);
+    } else {
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<MVAL, false>
+            <<<grid, block, 0, stream>>>(input, gate_weight_t, gate_scales_t, up_weight_t,
+                                         up_scales_t, output, nullptr, N, K, group_size);
+    }
+    return true;
+}
+
+static bool launchGateUpSiluPermuted(const half *input, const int8_t *gate_weight_t,
+                                     const half *gate_scales_t, const int8_t *up_weight_t,
+                                     const half *up_scales_t, half *output,
+                                     half *output_lane_permuted, int N, int M, int K,
+                                     int group_size, cudaStream_t stream) {
     if (input == nullptr || gate_weight_t == nullptr || gate_scales_t == nullptr ||
         up_weight_t == nullptr || up_scales_t == nullptr || output == nullptr || M <= 0 || N <= 0 ||
         K <= 0 || group_size <= 0 || g_force_reference) {
         return false;
     }
     if ((K % 128) != 0 || (group_size % 128) != 0) {
+        return false;
+    }
+    if (output_lane_permuted != nullptr &&
+        (output_lane_permuted == output || (N % 128) != 0)) {
         return false;
     }
 
@@ -1019,28 +1091,47 @@ bool w8a16_matmul2_silu_mul_same_input_permuted(
     dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
     switch (M) {
     case 1:
-        w8a16_matmul_smallm_gateup_silu_permuted_kernel<1><<<grid, block, 0, stream>>>(
-            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
-            group_size);
-        return true;
+        return launchGateUpSiluPermutedKernel<1>(input, gate_weight_t, gate_scales_t,
+                                                 up_weight_t, up_scales_t, output,
+                                                 output_lane_permuted, N, K, group_size, grid,
+                                                 block, stream);
     case 2:
-        w8a16_matmul_smallm_gateup_silu_permuted_kernel<2><<<grid, block, 0, stream>>>(
-            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
-            group_size);
-        return true;
+        return launchGateUpSiluPermutedKernel<2>(input, gate_weight_t, gate_scales_t,
+                                                 up_weight_t, up_scales_t, output,
+                                                 output_lane_permuted, N, K, group_size, grid,
+                                                 block, stream);
     case 4:
-        w8a16_matmul_smallm_gateup_silu_permuted_kernel<4><<<grid, block, 0, stream>>>(
-            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
-            group_size);
-        return true;
+        return launchGateUpSiluPermutedKernel<4>(input, gate_weight_t, gate_scales_t,
+                                                 up_weight_t, up_scales_t, output,
+                                                 output_lane_permuted, N, K, group_size, grid,
+                                                 block, stream);
     case 8:
-        w8a16_matmul_smallm_gateup_silu_permuted_kernel<8><<<grid, block, 0, stream>>>(
-            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
-            group_size);
-        return true;
+        return launchGateUpSiluPermutedKernel<8>(input, gate_weight_t, gate_scales_t,
+                                                 up_weight_t, up_scales_t, output,
+                                                 output_lane_permuted, N, K, group_size, grid,
+                                                 block, stream);
     default:
         return false;
     }
+}
+
+bool w8a16_matmul2_silu_mul_same_input_permuted(
+    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
+    int group_size, cudaStream_t stream) {
+    return launchGateUpSiluPermuted(input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t,
+                                    output, nullptr, N, M, K, group_size, stream);
+}
+
+bool w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output,
+    half *output_lane_permuted, int N, int M, int K, int group_size, cudaStream_t stream) {
+    if (output_lane_permuted == nullptr) {
+        return false;
+    }
+    return launchGateUpSiluPermuted(input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t,
+                                    output, output_lane_permuted, N, M, K, group_size, stream);
 }
 
 void w8a16_matmul(const half *input, const int8_t *weight, const half *scales, half *output, int M,
