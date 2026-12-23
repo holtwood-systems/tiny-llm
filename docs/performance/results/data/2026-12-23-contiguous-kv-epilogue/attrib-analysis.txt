@@ -1,0 +1,6 @@
+base_r0: median_total_kernel_us=3472.074 median_epilogue_kernel_us=96.224 kernels=[293]
+base_r1: median_total_kernel_us=3477.262 median_epilogue_kernel_us=97.143 kernels=[293]
+fused_r0: median_total_kernel_us=3423.179 median_epilogue_kernel_us=37.132 kernels=[245]
+fused_r1: median_total_kernel_us=3426.021 median_epilogue_kernel_us=37.188 kernels=[245]
+round0: total_delta_us=48.895 fused_total_delta_pct=-1.408 epilogue_delta_us=59.092 epilogue_ratio=2.591
+round1: total_delta_us=51.242 fused_total_delta_pct=-1.474 epilogue_delta_us=59.955 epilogue_ratio=2.612

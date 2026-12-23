@@ -13,3 +13,7 @@ a8e3f13396c65def88a910b3b22951c897b914f543d2022fbe43d19934882f99  2026-12-23-qkv
 04dd469d438ee85ff65508242c231dcc74467349d17284a3e8b4d84250185467  2026-12-23-qkv-epilogue-fusion/attrib_fused_r1.csv.gz
 1b29b3dd9386b72df12639e1c7151f309c9a42d1bcc5a56653b5eb803970f707  2026-12-23-qkv-epilogue-fusion/attrib_fused_r2.csv.gz
 21a315d5b53f408fbc635e1e207c2d8118e01b31e0f840a2d81618efb8928d2c  2026-12-23-qkv-epilogue-fusion/attrib_fused_r3.csv.gz
+b452172bb237abf79d97684c86077050a2b4ddb50d3215d0d87bbe192532032c  2026-12-23-contiguous-kv-epilogue/contig_base_r0.csv.gz
+b74be1fde08c89172c5313de3228efa97862e302983076b9154b7ff654515a74  2026-12-23-contiguous-kv-epilogue/contig_base_r1.csv.gz
+49c3f511732e65766f4fee0756beeaf23c9ac69529fd25192b67599c04dd9f91  2026-12-23-contiguous-kv-epilogue/contig_fused_r0.csv.gz
+6dc203fc300f86ce1e6020c1e90ccf937e3388ccf1e309e32843d0394f786cea  2026-12-23-contiguous-kv-epilogue/contig_fused_r1.csv.gz

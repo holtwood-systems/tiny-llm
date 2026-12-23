@@ -102,6 +102,63 @@ __global__ void qkv_bias_rope_scatter_kernel(
     pool_v[base + local_idx] = out;
 }
 
+// 连续 KV cache 的单 token decode kernel。与分页版本一样保留 bias 的 half
+// round-trip 和共享 RoPE contraction；区别只是 K/V 目标地址为连续 cache 行。
+__global__ void qkv_bias_rope_append_decode_kernel(
+    half *__restrict__ q, const half *__restrict__ q_bias, const half *__restrict__ k,
+    const half *__restrict__ k_bias, const half *__restrict__ v, const half *__restrict__ v_bias,
+    const float *__restrict__ rope_cos, const float *__restrict__ rope_sin,
+    const int *__restrict__ rope_position, half *__restrict__ dst_k, half *__restrict__ dst_v,
+    const int *__restrict__ append_position, int num_q_heads, int num_kv_heads, int head_dim) {
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    const int half_d = head_dim / 2;
+    const int q_pairs = num_q_heads * half_d;
+    const int k_pairs = num_kv_heads * half_d;
+    const int kv_cols = num_kv_heads * head_dim;
+
+    if (idx < q_pairs) {
+        const int d = idx % half_d;
+        const int h = idx / half_d;
+        const int pos = rope_position[0];
+        const int qcol = h * head_dim + d;
+
+        float       x1 = add_bias_rounded_to_half(q[qcol], q_bias[qcol]);
+        float       x2 = add_bias_rounded_to_half(q[qcol + half_d], q_bias[qcol + half_d]);
+        const float cv = rope_cos[pos * half_d + d];
+        const float sv = rope_sin[pos * half_d + d];
+        q[qcol] = __float2half(detail::rope_rotate_first(x1, x2, cv, sv));
+        q[qcol + half_d] = __float2half(detail::rope_rotate_second(x1, x2, cv, sv));
+        return;
+    }
+
+    const int total_threads = q_pairs + k_pairs + kv_cols;
+    if (idx >= total_threads) return;
+
+    const int kv_idx = idx - q_pairs;
+    const int append_pos = append_position[0];
+    if (kv_idx < k_pairs) {
+        const int d = kv_idx % half_d;
+        const int kh = kv_idx / half_d;
+        const int pos = rope_position[0];
+        const int kcol = kh * head_dim + d;
+
+        float        x1 = add_bias_rounded_to_half(k[kcol], k_bias[kcol]);
+        float        x2 = add_bias_rounded_to_half(k[kcol + half_d], k_bias[kcol + half_d]);
+        const float  cv = rope_cos[pos * half_d + d];
+        const float  sv = rope_sin[pos * half_d + d];
+        const half   out1 = __float2half(detail::rope_rotate_first(x1, x2, cv, sv));
+        const half   out2 = __float2half(detail::rope_rotate_second(x1, x2, cv, sv));
+        const size_t base =
+            static_cast<size_t>(append_pos) * kv_cols + static_cast<size_t>(kh) * head_dim;
+        dst_k[base + d] = out1;
+        dst_k[base + d + half_d] = out2;
+        return;
+    }
+
+    const int vi = kv_idx - k_pairs;
+    dst_v[static_cast<size_t>(append_pos) * kv_cols + vi] = add_bias_to_half(v[vi], v_bias[vi]);
+}
+
 template <bool PerTokenPositions>
 void launch_qkv_bias_rope_scatter(half *q, const half *q_bias, const half *k, const half *k_bias,
                                   const half *v, const half *v_bias, const float *rope_cos,
@@ -155,6 +212,28 @@ void qkv_bias_rope_scatter_batch(half *q, const half *q_bias, const half *k, con
                                        positions, positions, pool_k, pool_v, block_tables,
                                        block_table_stride, num_q_heads, num_kv_heads, head_dim,
                                        block_size, max_num_blocks, stream);
+}
+
+void qkv_bias_rope_append_decode(half *q, const half *q_bias, const half *k, const half *k_bias,
+                                 const half *v, const half *v_bias, const float *rope_cos,
+                                 const float *rope_sin, const int *rope_position, half *dst_k,
+                                 half *dst_v, const int *append_position, int num_q_heads,
+                                 int num_kv_heads, int head_dim, cudaStream_t stream) {
+    if (q == nullptr || q_bias == nullptr || k == nullptr || k_bias == nullptr || v == nullptr ||
+        v_bias == nullptr || rope_cos == nullptr || rope_sin == nullptr ||
+        rope_position == nullptr || dst_k == nullptr || dst_v == nullptr ||
+        append_position == nullptr || num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 ||
+        (head_dim % 2) != 0) {
+        return;
+    }
+
+    const int     half_d = head_dim / 2;
+    const int     total = num_q_heads * half_d + num_kv_heads * half_d + num_kv_heads * head_dim;
+    constexpr int block = 256;
+    const int     grid = (total + block - 1) / block;
+    qkv_bias_rope_append_decode_kernel<<<grid, block, 0, stream>>>(
+        q, q_bias, k, k_bias, v, v_bias, rope_cos, rope_sin, rope_position, dst_k, dst_v,
+        append_position, num_q_heads, num_kv_heads, head_dim);
 }
 
 } // namespace kernels

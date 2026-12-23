@@ -251,6 +251,117 @@ TEST_F(TransformerTest, KeyProjectionUsesItsOwnGroupSize) {
     }
 }
 
+TEST_F(TransformerTest, ContinuousFusedEpilogueRejectsCacheOverflow) {
+    ModelConfig config;
+    config.vocab_size = 32;
+    config.hidden_dim = 32;
+    config.num_layers = 1;
+    config.num_heads = 1;
+    config.num_kv_heads = 1;
+    config.head_dim = 32;
+    config.intermediate_dim = 16;
+    config.max_seq_len = 2;
+    config.rope_theta = 10000.0f;
+    config.rms_norm_eps = 1e-5f;
+
+    std::vector<void *> allocations;
+    auto                device_alloc = [&](size_t bytes) -> void                *{
+        void *ptr = nullptr;
+        CUDA_CHECK(cudaMalloc(&ptr, bytes));
+        CUDA_CHECK(cudaMemset(ptr, 0, bytes));
+        allocations.push_back(ptr);
+        return ptr;
+    };
+    auto make_zero_qw = [&](int rows, int cols) -> QuantizedWeight {
+        QuantizedWeight qw;
+        qw.rows = rows;
+        qw.cols = cols;
+        qw.group_size = 32;
+        const int srows = (rows + qw.group_size - 1) / qw.group_size;
+        qw.data = static_cast<int8_t *>(device_alloc(static_cast<size_t>(rows) * cols));
+        qw.data_t = static_cast<int8_t *>(device_alloc(static_cast<size_t>(rows) * cols));
+        qw.scales =
+            static_cast<half *>(device_alloc(static_cast<size_t>(srows) * cols * sizeof(half)));
+        qw.scales_t =
+            static_cast<half *>(device_alloc(static_cast<size_t>(srows) * cols * sizeof(half)));
+        return qw;
+    };
+
+    TransformerWeights lw;
+    lw.wq = make_zero_qw(32, 32);
+    lw.wk = make_zero_qw(32, 32);
+    lw.wv = make_zero_qw(32, 32);
+    lw.wo = make_zero_qw(32, 32);
+    lw.w1 = make_zero_qw(32, 16);
+    lw.w2 = make_zero_qw(16, 32);
+    lw.w3 = make_zero_qw(32, 16);
+    lw.rms_att_weight = static_cast<half *>(device_alloc(32 * sizeof(half)));
+    lw.rms_ffn_weight = static_cast<half *>(device_alloc(32 * sizeof(half)));
+    lw.wq_bias = static_cast<half *>(device_alloc(32 * sizeof(half)));
+    lw.wk_bias = static_cast<half *>(device_alloc(32 * sizeof(half)));
+    lw.wv_bias = static_cast<half *>(device_alloc(32 * sizeof(half)));
+    std::vector<half> ones(32, __float2half(1.0f));
+    CUDA_CHECK(
+        cudaMemcpy(lw.rms_att_weight, ones.data(), 32 * sizeof(half), cudaMemcpyHostToDevice));
+    CUDA_CHECK(
+        cudaMemcpy(lw.rms_ffn_weight, ones.data(), 32 * sizeof(half), cudaMemcpyHostToDevice));
+
+    LayerWorkspace ws;
+    ws.allocate(config);
+    TransformerLayer layer(0, lw, config, &ws);
+
+    KVCacheConfig kv_config;
+    kv_config.num_layers = 1;
+    kv_config.num_kv_heads = 1;
+    kv_config.head_dim = 32;
+    kv_config.max_seq_len = 1;
+    kv_config.max_batch_size = 1;
+    auto cache_r = KVCacheManager::create(kv_config);
+    ASSERT_TRUE(cache_r.isOk()) << cache_r.error();
+    auto cache = std::move(cache_r.value());
+    auto seq_r = cache->allocateSequence(1);
+    ASSERT_TRUE(seq_r.isOk());
+    const int seq_id = seq_r.value();
+
+    DeviceBuffer<float> d_cos(16), d_sin(16);
+    std::vector<float>  ones_f(16, 1.0f), zeros_f(16, 0.0f);
+    d_cos.copyFromHost(ones_f.data(), 16);
+    d_sin.copyFromHost(zeros_f.data(), 16);
+    DeviceBuffer<int> d_rope_pos(1), d_decode_len(1);
+    int               zero = 0;
+    d_rope_pos.copyFromHost(&zero, 1);
+    cache->setAppendPos(0, 0);
+
+    std::vector<half> h_hidden(32, __float2half(0.0f));
+    h_hidden[0] = __float2half(1.0f);
+    DeviceBuffer<half> d_hidden(32);
+    d_hidden.copyFromHost(h_hidden.data(), 32);
+
+    auto prefill = layer.forwardPrefill(d_hidden.data(), *cache, seq_id, 1, d_rope_pos.data(),
+                                        d_cos.data(), d_sin.data(), 0);
+    ASSERT_TRUE(prefill.isOk()) << prefill.error();
+    ASSERT_TRUE(cache->advanceSeqLen(seq_id, 1).isOk());
+
+    const int pos = 1;
+    const int decode_len = 2;
+    d_rope_pos.copyFromHost(&pos, 1);
+    d_decode_len.copyFromHost(&decode_len, 1);
+    cache->setAppendPos(cache->getSeqLen(seq_id), 0);
+    cudaDeviceSynchronize();
+
+    auto decode = layer.forward(d_hidden.data(), *cache, seq_id, pos, d_decode_len.data(),
+                                d_rope_pos.data(), d_cos.data(), d_sin.data(), 0);
+    EXPECT_TRUE(decode.isErr());
+    if (decode.isErr()) {
+        EXPECT_NE(decode.error().find("overflow"), std::string::npos) << decode.error();
+    }
+    cudaDeviceSynchronize();
+    EXPECT_EQ(cudaGetLastError(), cudaSuccess);
+
+    for (void *ptr : allocations)
+        cudaFree(ptr);
+}
+
 // Unit test: KV Cache append and retrieve
 TEST_F(TransformerTest, KVCacheAppendRetrieve) {
     KVCacheConfig config;

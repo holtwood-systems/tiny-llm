@@ -19,7 +19,7 @@ Qwen2 系模型的 Q/K/V projection 后分别执行 3 个 `add_bias_inplace` 小
 ## Consequences
 
 - **收益**：偏置完整时每层 decode 少两次小 kernel launch；数值语义与逐张量 add 完全相同。
-- **代价与已知上限**：新增一个 QKV 专用 elementwise kernel；只在三个 bias 同时存在时启用。收益仍主要是 kernel 边界减少，不改变 GEMM 计算或 DRAM 流量模型。FFI paged decode 满足 epilogue 门控时，该 bias 阶段进一步包含在 [2026-12-23-qkv-epilogue-fusion](2026-12-23-qkv-epilogue-fusion.md) 的单 kernel 内；连续 KV、prefill 与回退路径仍使用本入口。
+- **代价与已知上限**：新增一个 QKV 专用 elementwise kernel；只在三个 bias 同时存在时启用。收益仍主要是 kernel 边界减少，不改变 GEMM 计算或 DRAM 流量模型。FFI paged decode 满足 epilogue 门控时，该 bias 阶段进一步包含在 [2026-12-23-qkv-epilogue-fusion](2026-12-23-qkv-epilogue-fusion.md) 的单 kernel 内；连续 KV decode 满足对应门控时包含在 [2026-12-23-contiguous-kv-epilogue-fusion](2026-12-23-contiguous-kv-epilogue-fusion.md) 内；prefill 与其余回退路径仍使用本入口。
 
 ## Verification
 

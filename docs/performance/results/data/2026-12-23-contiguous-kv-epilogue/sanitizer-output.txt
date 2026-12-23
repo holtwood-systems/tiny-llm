@@ -1,0 +1,19 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise:TransformerTest.ContinuousFusedEpilogueRejectsCacheOverflow
+[==========] Running 2 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from QkvEpilogueTest
+[ RUN      ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+[       OK ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise (230 ms)
+[----------] 1 test from QkvEpilogueTest (230 ms total)
+
+[----------] 1 test from TransformerTest
+[ RUN      ] TransformerTest.ContinuousFusedEpilogueRejectsCacheOverflow
+[2026-12-24 00:14:54.697] [error] [257422] attention: append space validation failed for layer 0: KV cache overflow: current=1, append=1, max=1
+[       OK ] TransformerTest.ContinuousFusedEpilogueRejectsCacheOverflow (14 ms)
+[----------] 1 test from TransformerTest (14 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 2 test suites ran. (245 ms total)
+[  PASSED  ] 2 tests.
+========= ERROR SUMMARY: 0 errors

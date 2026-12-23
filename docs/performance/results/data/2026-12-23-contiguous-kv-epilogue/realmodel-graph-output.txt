@@ -1,0 +1,38 @@
+Note: Google Test filter = InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from InferenceEngineTest
+[ RUN      ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+[2026-12-24 00:15:12.152] [info] [258667] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:12.152] [info] [258667] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 00:15:12.178] [info] [258667] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 00:15:12.178] [info] [258667] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 00:15:12.178] [info] [258667] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:12.178] [info] [258667] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:12.178] [info] [258667] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:12.178] [info] [258667] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 00:15:12.200] [info] [258667] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 00:15:12.200] [info] [258667] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 00:15:12.200] [info] [258667] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 00:15:21.062] [info] [258667] CUDA Graphs: decode graph capture/replay DISABLED (TLLM_CUDA_GRAPHS=0)
+[2026-12-24 00:15:21.076] [info] [258667] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 00:15:21.076] [info] [258667] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-12-24 00:15:21.185] [info] [258667] Generation completed: tokens=16, prefill=61.44ms, decode=46.96ms, tps=340.75
+[2026-12-24 00:15:21.185] [info] [258667] Loading model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:21.185] [info] [258667] Loading GGUF model from: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:21.185] [info] [258667] Parsing GGUF file: /mnt/wslg/distro/home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 00:15:21.185] [info] [258667] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 00:15:21.205] [info] [258667] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 00:15:21.205] [info] [258667] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 00:15:21.205] [info] [258667] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 00:15:30.040] [info] [258667] CUDA Graphs: decode graph capture/replay ENABLED (default; set TLLM_CUDA_GRAPHS=0 to disable)
+[2026-12-24 00:15:30.047] [info] [258667] GGUF model loaded: hidden_dim=896, num_layers=24, vocab_size=151936
+[2026-12-24 00:15:30.047] [info] [258667] Starting generation: prompt_tokens=6, max_new_tokens=16
+[2026-12-24 00:15:30.110] [info] [258667] CUDA Graphs: decode graph captured & instantiated
+[2026-12-24 00:15:30.133] [info] [258667] Generation completed: tokens=16, prefill=58.18ms, decode=28.33ms, tps=564.74
+[       OK ] InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph (18106 ms)
+[----------] 1 test from InferenceEngineTest (18106 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (18106 ms total)
+[  PASSED  ] 1 test.

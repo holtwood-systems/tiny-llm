@@ -1937,6 +1937,92 @@ TEST(QkvEpilogueTest, BatchMatchesBiasRopeScatterChainBitwise) {
     expectHalfBitsEqual(rv, fv, "batch pool_v");
 }
 
+TEST(QkvEpilogueTest, ContiguousDecodeMatchesBiasRopeAppendChainBitwise) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    cudaSetDevice(0);
+
+    const int num_q_heads = 4;
+    const int num_kv_heads = 2;
+    const int head_dim = 32;
+    const int half_d = head_dim / 2;
+    const int max_seq_len = 24;
+    const int rope_pos = 7;
+    const int append_pos = 3;
+    const int q_cols = num_q_heads * head_dim;
+    const int kv_cols = num_kv_heads * head_dim;
+    const int cache_n = max_seq_len * kv_cols;
+
+    std::vector<float> cos_cache(static_cast<size_t>(max_seq_len) * half_d);
+    std::vector<float> sin_cache(static_cast<size_t>(max_seq_len) * half_d);
+    for (int pos = 0; pos < max_seq_len; ++pos) {
+        for (int d = 0; d < half_d; ++d) {
+            const float freq = 1.0f / std::pow(10000.0f, (2.0f * d) / head_dim);
+            cos_cache[static_cast<size_t>(pos) * half_d + d] = std::cos(pos * freq);
+            sin_cache[static_cast<size_t>(pos) * half_d + d] = std::sin(pos * freq);
+        }
+    }
+
+    const auto q0 = randomFp16(q_cols, 163);
+    const auto k0 = randomFp16(kv_cols, 167);
+    const auto v0 = randomFp16(kv_cols, 173);
+    const auto q_bias = randomFp16(q_cols, 179);
+    const auto k_bias = randomFp16(kv_cols, 181);
+    const auto v_bias = randomFp16(kv_cols, 191);
+
+    DeviceBuffer<half>  d_q_ref(q_cols), d_k_ref(kv_cols), d_v_ref(kv_cols);
+    DeviceBuffer<half>  d_q_fused(q_cols), d_k_fused(kv_cols), d_v_fused(kv_cols);
+    DeviceBuffer<half>  d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
+    DeviceBuffer<float> d_cos(cos_cache.size()), d_sin(sin_cache.size());
+    DeviceBuffer<int>   d_rope_pos(1), d_append_pos(1);
+    DeviceBuffer<half>  ref_cache_k(cache_n), ref_cache_v(cache_n), fused_cache_k(cache_n),
+        fused_cache_v(cache_n);
+
+    d_q_ref.copyFromHost(q0.data(), q0.size());
+    d_k_ref.copyFromHost(k0.data(), k0.size());
+    d_v_ref.copyFromHost(v0.data(), v0.size());
+    d_q_fused.copyFromHost(q0.data(), q0.size());
+    d_k_fused.copyFromHost(k0.data(), k0.size());
+    d_v_fused.copyFromHost(v0.data(), v0.size());
+    d_q_bias.copyFromHost(q_bias.data(), q_bias.size());
+    d_k_bias.copyFromHost(k_bias.data(), k_bias.size());
+    d_v_bias.copyFromHost(v_bias.data(), v_bias.size());
+    d_cos.copyFromHost(cos_cache.data(), cos_cache.size());
+    d_sin.copyFromHost(sin_cache.data(), sin_cache.size());
+    d_rope_pos.copyFromHost(&rope_pos, 1);
+    d_append_pos.copyFromHost(&append_pos, 1);
+    for (DeviceBuffer<half> *cache : {&ref_cache_k, &ref_cache_v, &fused_cache_k, &fused_cache_v}) {
+        cudaMemset(cache->data(), 0, cache_n * sizeof(half));
+    }
+
+    kernels::add_bias_qkv_inplace(d_q_ref.data(), d_q_bias.data(), d_k_ref.data(), d_k_bias.data(),
+                                  d_v_ref.data(), d_v_bias.data(), 1, q_cols, kv_cols);
+    kernels::apply_rope_inplace(d_q_ref.data(), d_k_ref.data(), d_cos.data(), d_sin.data(), 1,
+                                d_rope_pos.data(), num_q_heads, num_kv_heads, head_dim);
+    kernels::append_kv_at(d_k_ref.data(), d_v_ref.data(), ref_cache_k.data(), ref_cache_v.data(),
+                          d_append_pos.data(), 1, num_kv_heads, head_dim);
+
+    kernels::qkv_bias_rope_append_decode(
+        d_q_fused.data(), d_q_bias.data(), d_k_fused.data(), d_k_bias.data(), d_v_fused.data(),
+        d_v_bias.data(), d_cos.data(), d_sin.data(), d_rope_pos.data(), fused_cache_k.data(),
+        fused_cache_v.data(), d_append_pos.data(), num_q_heads, num_kv_heads, head_dim);
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    std::vector<half> q_ref(q_cols), q_fused(q_cols), rk(cache_n), fk(cache_n), rv(cache_n),
+        fv(cache_n);
+    d_q_ref.copyToHost(q_ref.data(), q_ref.size());
+    d_q_fused.copyToHost(q_fused.data(), q_fused.size());
+    ref_cache_k.copyToHost(rk.data(), rk.size());
+    fused_cache_k.copyToHost(fk.data(), fk.size());
+    ref_cache_v.copyToHost(rv.data(), rv.size());
+    fused_cache_v.copyToHost(fv.data(), fv.size());
+    cudaDeviceSynchronize();
+
+    expectHalfBitsEqual(q_ref, q_fused, "contiguous q");
+    expectHalfBitsEqual(rk, fk, "contiguous cache_k");
+    expectHalfBitsEqual(rv, fv, "contiguous cache_v");
+}
+
 TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     const int              block_size = 16, chunk_dim = 128, visible_tokens = 17, pool_blocks = 8;

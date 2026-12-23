@@ -127,6 +127,11 @@ kernel 边界确实被消除，但不能单独外推端到端百分比。逐轮�
 `InferenceEngine` 的连续 KV decode。若要把同类融合扩展到连续 cache，需要另写
 bias+RoPE+appendKV kernel，并重新证明 bitwise 与端到端收益。
 
+> 后续更新（2026-12-24）：连续 KV 版本已在
+> [2026-12-23-rtx5070ti-contiguous-kv-epilogue-fusion](2026-12-23-rtx5070ti-contiguous-kv-epilogue-fusion.md)
+> 落地。本节描述的是 paged 提交当时的适用范围；不要把 paged 的 3.3% wall 结果
+> 与连续路径的独立证据混用。
+
 ## 8. 边界与重访触发
 
 - 收益绑定 Qwen2.5-0.5B 的几何（24 层、head_dim 64、kv heads 2）与 sm120；

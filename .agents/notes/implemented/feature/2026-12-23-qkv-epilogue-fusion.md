@@ -42,7 +42,8 @@ FFI paged-vs-contiguous 逐 token 一致，带 bias 的 paged synthetic graph-vs
 数 317→269；4 轮、每进程 50-step median 的 wall 改善为 2.857%–4.263%，round delta
 median 3.303%；逐 step checksum 与 50-step final checksum 均逐位一致。
 `tiny_llm_bench` 走连续 `KVCacheManager` 路径，不执行本 kernel，不能用作本改动的
-端到端对照。
+端到端对照。连续路径后续由 [2026-12-23-contiguous-kv-epilogue-fusion](2026-12-23-contiguous-kv-epilogue-fusion.md)
+单独覆盖；两者入口与证据边界不同，不能互相替代。
 
 ## Alternatives considered
 

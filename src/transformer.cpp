@@ -644,27 +644,61 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
                                        stream);
     }
 
-    // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
-    addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
-                 num_kv_heads * head_dim, stream);
+    // 连续 KV 的单 token decode 与 paged 版本同型：全量 Qwen2 bias + device 位置齐全时，
+    // 用单 kernel 完成 bias/RoPE/append。prefill attention 直接消费连续 k/v scratch，
+    // 因此多 token 或 host 位置路径必须保留原串行链。
+    const bool use_fused_epilogue = weights_.wq_bias != nullptr && weights_.wk_bias != nullptr &&
+                                    weights_.wv_bias != nullptr && rope_pos != nullptr &&
+                                    kv_cache.appendPosDevicePtr() != nullptr && num_tokens == 1 &&
+                                    decode_len != nullptr && (head_dim % 2) == 0;
 
-    // TLLM-003: Apply RoPE to Q and K after projection, before KV append.
-    // Q: [num_tokens, Hq, D], K: [num_tokens, Hkv, D]
-    // 起始位置由 device int 提供（graph 重放前置）；decode 为当前 token 绝对
-    // 位置，prefill 为 0。
-    kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens, rope_pos,
-                                num_heads, num_kv_heads, head_dim, stream);
+    half *k_cache = nullptr;
+    half *v_cache = nullptr;
+    if (use_fused_epilogue) {
+        auto space_result = kv_cache.validateAppendSpace(seq_id, num_tokens);
+        if (space_result.isErr()) {
+            TLLM_ERROR("attention: append space validation failed for layer {}: {}", layer_idx_,
+                       space_result.error());
+            return space_result;
+        }
+        auto cache_result = kv_cache.getCacheChecked(seq_id, layer_idx_);
+        if (cache_result.isErr()) {
+            TLLM_ERROR("attention: failed to get cache pointers for layer {}: {}", layer_idx_,
+                       cache_result.error());
+            return Result<void>::err(cache_result.error());
+        }
+        auto cache_pair = cache_result.value();
+        k_cache = cache_pair.first;
+        v_cache = cache_pair.second;
+        kernels::qkv_bias_rope_append_decode(
+            ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
+            weights_.wv_bias, rope_cos, rope_sin, rope_pos, k_cache, v_cache,
+            kv_cache.appendPosDevicePtr(), num_heads, num_kv_heads, head_dim, stream);
+    } else {
+        // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
+        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
+                     num_kv_heads * head_dim, stream);
 
-    // Get KV cache pointers
-    auto [k_cache, v_cache] = kv_cache.getCache(seq_id, layer_idx_);
+        // TLLM-003: Apply RoPE to Q and K after projection, before KV append.
+        // Q: [num_tokens, Hq, D], K: [num_tokens, Hkv, D]
+        // 起始位置由 device int 提供（graph 重放前置）；decode 为当前 token 绝对
+        // 位置，prefill 为 0。
+        kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens,
+                                    rope_pos, num_heads, num_kv_heads, head_dim, stream);
 
-    // Append new K, V to cache（device 写位置版本，CUDA Graph 重放前置）
-    auto append_result = kv_cache.appendKV(seq_id, layer_idx_, ws_->k_buf, ws_->v_buf, num_tokens,
-                                           kv_cache.appendPosDevicePtr(), stream);
-    if (append_result.isErr()) {
-        TLLM_ERROR("attention: appendKV failed for layer {}: {}", layer_idx_,
-                   append_result.error());
-        return append_result;
+        // Get KV cache pointers
+        auto fallback_cache = kv_cache.getCache(seq_id, layer_idx_);
+        k_cache = fallback_cache.first;
+        v_cache = fallback_cache.second;
+
+        // Append new K, V to cache（device 写位置版本，CUDA Graph 重放前置）
+        auto append_result = kv_cache.appendKV(seq_id, layer_idx_, ws_->k_buf, ws_->v_buf,
+                                               num_tokens, kv_cache.appendPosDevicePtr(), stream);
+        if (append_result.isErr()) {
+            TLLM_ERROR("attention: appendKV failed for layer {}: {}", layer_idx_,
+                       append_result.error());
+            return append_result;
+        }
     }
 
     // Compute attention

@@ -1,0 +1,27 @@
+[tinybench-paired.jsonl]
+round0: base_p50=2.427710 fused_p50=2.338050 delta=-3.693% base_mean=2.433640 fused_mean=2.351530 mean_delta=-3.374%
+round1: base_p50=2.434840 fused_p50=2.403960 delta=-1.268% base_mean=2.445170 fused_mean=2.400050 mean_delta=-1.845%
+round2: base_p50=2.427520 fused_p50=2.555060 delta=+5.254% base_mean=2.416660 fused_mean=2.553920 mean_delta=+5.680%
+round3: base_p50=2.260830 fused_p50=2.506560 delta=+10.869% base_mean=2.256500 fused_mean=2.559770 mean_delta=+13.440%
+median_p50_delta=+1.993% mean_p50_delta=+2.790% range=-3.693%..+10.869%
+
+[tinybench-paired-256.jsonl]
+round0: base_p50=3.129550 fused_p50=3.321850 delta=+6.145% base_mean=3.123670 fused_mean=3.318880 mean_delta=+6.249%
+round1: base_p50=3.447420 fused_p50=3.225170 delta=-6.447% base_mean=3.439400 fused_mean=3.176550 mean_delta=-7.642%
+round2: base_p50=2.918090 fused_p50=2.826430 delta=-3.141% base_mean=2.937240 fused_mean=2.821070 mean_delta=-3.955%
+round3: base_p50=2.835410 fused_p50=2.855780 delta=+0.718% base_mean=2.826090 fused_mean=2.844080 mean_delta=+0.637%
+median_p50_delta=-1.211% mean_p50_delta=-0.681% range=-6.447%..+6.145%
+
+[tinybench-paired-repeat64.jsonl]
+round0: base_p50=2.274950 fused_p50=2.174470 delta=-4.417% base_mean=2.280720 fused_mean=2.169640 mean_delta=-4.870%
+round1: base_p50=2.226790 fused_p50=2.149150 delta=-3.487% base_mean=2.223650 fused_mean=2.142890 mean_delta=-3.632%
+round2: base_p50=2.164150 fused_p50=2.528150 delta=+16.820% base_mean=2.162540 fused_mean=2.537780 mean_delta=+17.352%
+round3: base_p50=2.741660 fused_p50=2.176240 delta=-20.623% base_mean=2.761330 fused_mean=2.160650 mean_delta=-21.753%
+median_p50_delta=-3.952% mean_p50_delta=-2.927% range=-20.623%..+16.820%
+
+[tinybench-noise-floor-basebase.jsonl]
+round0: base_p50=2.177120 fused_p50=2.194020 delta=+0.776% base_mean=2.178260 fused_mean=2.193060 mean_delta=+0.679%
+round1: base_p50=2.227910 fused_p50=2.224440 delta=-0.156% base_mean=2.228250 fused_mean=2.237750 mean_delta=+0.426%
+round2: base_p50=2.215120 fused_p50=2.208950 delta=-0.279% base_mean=2.226810 fused_mean=2.216040 mean_delta=-0.484%
+round3: base_p50=2.221460 fused_p50=2.217300 delta=-0.187% base_mean=2.226290 fused_mean=2.215420 mean_delta=-0.488%
+median_p50_delta=-0.172% mean_p50_delta=+0.039% range=-0.279%..+0.776%
