@@ -1,0 +1,20 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+    Start  48: FFITest.PagedKVStrategyMatchesContiguous
+1/7 Test  #48: FFITest.PagedKVStrategyMatchesContiguous ..............................   Passed   34.73 sec
+    Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+2/7 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ...   Passed    0.17 sec
+    Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+3/7 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ..............   Passed    0.16 sec
+    Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+4/7 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ...............   Passed    0.24 sec
+    Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+5/7 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph .................   Passed   17.79 sec
+    Start 301: W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise
+6/7 Test #301: W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise ........   Passed    0.47 sec
+    Start 302: W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming
+7/7 Test #302: W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming ................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 7
+
+Total Test time (real) =  53.73 sec

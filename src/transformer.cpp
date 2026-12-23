@@ -124,6 +124,15 @@ bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, 
         weights.w3.scales_t, up, intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
 }
 
+bool tryFusedGateUpSiluProjection(const TransformerWeights &weights, const half *x, half *gate,
+                                  int rows, int intermediate_dim, int hidden_dim,
+                                  cudaStream_t stream) {
+    if (weights.w1.group_size != weights.w3.group_size) return false;
+    return kernels::w8a16_matmul2_silu_mul_same_input_permuted(
+        x, weights.w1.data_t, weights.w1.scales_t, weights.w3.data_t, weights.w3.scales_t, gate,
+        intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
+}
+
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
                   int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
@@ -941,22 +950,28 @@ void TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStr
     // up = x @ w3
     // output = (gate * up) @ w2
 
-    // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-    if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
-                                  intermediate_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales, weights_.w1.data_t,
-                                       weights_.w1.scales_t, ws_->ffn_gate, num_tokens,
-                                       intermediate_dim, hidden_dim, weights_.w1.group_size,
-                                       stream);
+    // Gate/up projection + SiLU-mul。fast small-M permuted 路径可把 elementwise
+    // epilogue 并入同一个 kernel；不支持时保留原 fused/separate projection + silu 链。
+    if (!tryFusedGateUpSiluProjection(weights_, x, ws_->ffn_gate, num_tokens, intermediate_dim,
+                                      hidden_dim, stream)) {
+        // Gate projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
+        if (!tryFusedGateUpProjection(weights_, x, ws_->ffn_gate, ws_->ffn_up, num_tokens,
+                                      intermediate_dim, hidden_dim, stream)) {
+            kernels::w8a16_matmul_permuted(x, weights_.w1.data, weights_.w1.scales,
+                                           weights_.w1.data_t, weights_.w1.scales_t, ws_->ffn_gate,
+                                           num_tokens, intermediate_dim, hidden_dim,
+                                           weights_.w1.group_size, stream);
 
-        // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-        kernels::w8a16_matmul_permuted(
-            x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t, weights_.w3.scales_t,
-            ws_->ffn_up, num_tokens, intermediate_dim, hidden_dim, weights_.w3.group_size, stream);
+            // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
+            kernels::w8a16_matmul_permuted(
+                x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t, weights_.w3.scales_t,
+                ws_->ffn_up, num_tokens, intermediate_dim, hidden_dim, weights_.w3.group_size,
+                stream);
+        }
+
+        // SiLU activation and element-wise multiply
+        kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);
     }
-
-    // SiLU activation and element-wise multiply
-    kernels::silu_mul_inplace(ws_->ffn_gate, ws_->ffn_up, num_tokens * intermediate_dim, stream);
 }
 
 void TransformerLayer::feedForwardDown(half *output, int num_tokens, cudaStream_t stream) {

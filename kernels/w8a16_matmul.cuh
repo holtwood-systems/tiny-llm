@@ -55,6 +55,15 @@ bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight
                                          half *output1, int n1, int M, int K, int group_size,
                                          cudaStream_t stream = 0);
 
+// gate/up small-M 投影与 SiLU-mul epilogue 的融合变体。仅在 cc 12.x、fast permuted
+// conforming 形状（M∈{1,2,4,8}、K%128==0、group_size%128==0）且转置/置换指针齐全时
+// 发射；output 只写 silu(gate)*up 的最终 gate 结果，不写 raw gate/up scratch。
+// 语义等价于 fused gate/up GEMV（含 half round-trip）后再执行 silu_mul_inplace。
+bool w8a16_matmul2_silu_mul_same_input_permuted(
+    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
+    int group_size, cudaStream_t stream = 0);
+
 // 列内置换布局专用入口（wo/w2 等非融合投影专用）。weight_t 必须来自
 // transpose_int8_permuted：K%128==0 时按列内置换布局解读，fast path
 // （gs%128==0 且 M∈{1,2,4,8}）走向量化 kernel，输出与标量 transposed 路径

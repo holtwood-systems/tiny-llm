@@ -1,0 +1,49 @@
+[ffi-cupti-b1-contiguous]
+round0: kernels=[221] -> [197]; chain=338.252us fused=300.904us ratio=1.124x delta=-37.348us total_delta=-2.59%
+round1: kernels=[221] -> [197]; chain=337.363us fused=301.460us ratio=1.119x delta=-35.902us total_delta=-2.24%
+base: final_checksums=['10143092167174866767', '10143092167174866767'] step_checksum_unique=[2, 2]
+fused: final_checksums=['10143092167174866767', '10143092167174866767'] step_checksum_unique=[2, 2]
+rounds median: chain=337.807us fused=301.182us total_delta=-2.41%
+
+[ffi-cupti-b8-paged-eager]
+kernels base/fused=[222]/[198] chain=825.302us fused=580.999us ratio=1.420x delta=-244.303us
+total base/fused=3561.427/3313.425us delta=-248.002us (-6.96%)
+counts base gateup_proj/silu=[24]/[24]; fused gateup_silu=[24]
+attention: base=433.674us fused=433.345us
+down_residual: base=1110.328us fused=1105.248us
+oproj: base=230.442us fused=230.977us
+qkv: base=290.821us fused=290.299us
+lmhead: base=461.940us fused=462.239us
+checksums base/fused=2644008753922845996/2644008753922845996
+
+[ffi-paged-b8-production-graph-wall]
+ round0: base=3.67623ms fused=3.40188ms delta=-7.46%
+ round1: base=3.66248ms fused=3.40924ms delta=-6.91%
+ round2: base=3.55798ms fused=3.44769ms delta=-3.10%
+ round3: base=3.69283ms fused=3.43403ms delta=-7.01%
+ median_delta=-6.96% range=-7.46..-3.10%
+ checksums=['2089185515900879988'] batch=[8] steps=[30]
+
+[cuda-graph-segment-production-shape-m1]
+24-layer chain=0.31125ms fused=0.28990ms ratio=1.074x saving=21.35us
+
+[prototype-variant-selection]
+m1 initial: chain=0.31142ms paired4=0.29769ms dual=0.28620ms pair1=0.30792ms
+m1: chain=0.31088ms paired4=0.29734ms dual=0.28698ms
+m2: chain=0.34096ms paired4=0.32376ms dual=0.30270ms
+m4: chain=0.43714ms paired4=0.43514ms dual=0.35587ms
+m8: chain=0.80943ms paired4=0.78377ms dual=0.53542ms
+
+[production-tinybench-paired]
+short: prompt_tokens=[1]
+ round0: base=1.60563ms fused=1.57359ms delta=-2.00%
+ round1: base=1.60753ms fused=1.57329ms delta=-2.13%
+ round2: base=1.59532ms fused=1.55832ms delta=-2.32%
+ round3: base=1.57771ms fused=1.59976ms delta=1.40%
+ median_delta=-2.06% range=-2.32..1.40%
+long: prompt_tokens=[449]
+ round0: base=1.64491ms fused=1.63034ms delta=-0.89%
+ round1: base=1.65171ms fused=1.62836ms delta=-1.41%
+ round2: base=1.69437ms fused=1.67553ms delta=-1.11%
+ round3: base=1.66641ms fused=1.66270ms delta=-0.22%
+ median_delta=-1.00% range=-1.41..-0.22%

@@ -711,6 +711,73 @@ __global__ void w8a16_matmul_smallm_fused_permuted_kernel(const half *__restrict
     }
 }
 
+// gate/up + SiLU-mul epilogue：同一个 warp 归约相同列编号的 gate/up 两列。
+// 这不改变任一输出的 lane-k 子集或累加顺序；相比把 gate/up 分到配对 warp 后再用
+// shared memory 交换，sm_120 实测总 warp 数减半反而提高在途字节与 batch small-M
+// 效率，因此采用该布局。GEMV 归约后先 round 到 half，再按 silu_mul_inplace 的
+// 同一浮点操作顺序写最终 gate。
+template <int MVAL>
+__global__ void w8a16_matmul_smallm_gateup_silu_permuted_kernel(
+    const half *__restrict__ input, const int8_t *__restrict__ gate_weight_p,
+    const half *__restrict__ gate_scales_t, const int8_t *__restrict__ up_weight_p,
+    const half *__restrict__ up_scales_t, half *__restrict__ output, int N, int K,
+    int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float     acc_gate[MVAL], acc_up[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        acc_gate[m] = 0.0f;
+        acc_up[m] = 0.0f;
+    }
+
+    const uint32_t *gate_wrow =
+        reinterpret_cast<const uint32_t *>(gate_weight_p + (size_t)col * K);
+    const uint32_t *up_wrow = reinterpret_cast<const uint32_t *>(up_weight_p + (size_t)col * K);
+    const half     *gate_srow = gate_scales_t + (size_t)col * scale_rows;
+    const half     *up_srow = up_scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t gate_wq = gate_wrow[(size_t)g * 32 + lane];
+        const uint32_t up_wq = up_wrow[(size_t)g * 32 + lane];
+        const float    gate_s = __half2float(gate_srow[(128 * g) / group_size]);
+        const float    up_s = __half2float(up_srow[(128 * g) / group_size]);
+        const int      k0 = lane + 128 * g;
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int   k = k0 + 32 * j;
+            const float gate_w =
+                static_cast<float>(static_cast<int8_t>((gate_wq >> (8 * j)) & 0xff)) * gate_s;
+            const float up_w =
+                static_cast<float>(static_cast<int8_t>((up_wq >> (8 * j)) & 0xff)) * up_s;
+#pragma unroll
+            for (int m = 0; m < MVAL; ++m) {
+                const float x = __half2float(input[(size_t)m * K + k]);
+                acc_gate[m] += x * gate_w;
+                acc_up[m] += x * up_w;
+            }
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum_gate = warp_reduce_sum(acc_gate[m]);
+        const float sum_up = warp_reduce_sum(acc_up[m]);
+        if (lane == 0) {
+            // 先复现原 GEMV 写回的 half round，再进入 elementwise epilogue。
+            const float g = __half2float(__float2half(sum_gate));
+            const float u = __half2float(__float2half(sum_up));
+            const float silu = g / (1.0f + expf(-g));
+            output[(size_t)m * N + col] = __float2half(silu * u);
+        }
+    }
+}
+
 template <int COUNT>
 static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, int M, int K,
                               int group_size, cudaStream_t stream) {
@@ -824,6 +891,64 @@ bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight
     const W8A16SmallMOperand ops[2] = {{weight0_t, scales0_t, output0, n0},
                                        {weight1_t, scales1_t, output1, n1}};
     return launchSmallMFused<2>(input, ops, M, K, group_size, stream);
+}
+
+bool w8a16_matmul2_silu_mul_same_input_permuted(
+    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
+    int group_size, cudaStream_t stream) {
+    if (input == nullptr || gate_weight_t == nullptr || gate_scales_t == nullptr ||
+        up_weight_t == nullptr || up_scales_t == nullptr || output == nullptr || M <= 0 || N <= 0 ||
+        K <= 0 || group_size <= 0 || g_force_reference) {
+        return false;
+    }
+    if ((K % 128) != 0 || (group_size % 128) != 0) {
+        return false;
+    }
+
+    // 与 M=1 shared-input fusion 一样，跨代性能结论可能反转；该 epilogue 只在已验证的
+    // cc 12.x 生产目标启用，其余架构保留原 fused projection + silu kernel 链。
+    static const int cc_major = [] {
+        int device = 0;
+        int major = 0;
+        if (cudaGetDevice(&device) == cudaSuccess &&
+            cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                cudaSuccess) {
+            return major;
+        }
+        return 0;
+    }();
+    if (cc_major != 12) {
+        return false;
+    }
+
+    constexpr int WARPS_PER_BLOCK = 4;
+    dim3          block(WARPS_PER_BLOCK * 32);
+    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    switch (M) {
+    case 1:
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<1><<<grid, block, 0, stream>>>(
+            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
+            group_size);
+        return true;
+    case 2:
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<2><<<grid, block, 0, stream>>>(
+            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
+            group_size);
+        return true;
+    case 4:
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<4><<<grid, block, 0, stream>>>(
+            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
+            group_size);
+        return true;
+    case 8:
+        w8a16_matmul_smallm_gateup_silu_permuted_kernel<8><<<grid, block, 0, stream>>>(
+            input, gate_weight_t, gate_scales_t, up_weight_t, up_scales_t, output, N, K,
+            group_size);
+        return true;
+    default:
+        return false;
+    }
 }
 
 void w8a16_matmul(const half *input, const int8_t *weight, const half *scales, half *output, int M,

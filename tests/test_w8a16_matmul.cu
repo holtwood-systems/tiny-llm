@@ -1240,3 +1240,128 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
                                                      out.data(), N, weight.data(), scales.data(),
                                                      out.data(), N, 2, K, group_size));
 }
+
+// gate/up + SiLU-mul epilogue：必须与现行 fused projection（含 half 写回）后再执行
+// silu_mul_inplace 的两阶段链逐位一致。
+static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int group_size) {
+    const int num_groups = (K + group_size - 1) / group_size;
+
+    std::mt19937                          gen_in(1042 + M + N);
+    std::uniform_real_distribution<float> dist_in(-1.0f, 1.0f);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    for (auto &v : input)
+        v = __float2half(dist_in(gen_in));
+
+    auto random_weight = [&](int seed) {
+        std::mt19937                       gen_w(seed);
+        std::uniform_int_distribution<int> dist_w(-127, 127);
+        std::vector<int8_t>                weight(static_cast<size_t>(K) * N);
+        for (auto &v : weight)
+            v = static_cast<int8_t>(dist_w(gen_w));
+        return weight;
+    };
+    auto random_scales = [&](int seed) {
+        std::mt19937                          gen_s(seed);
+        std::uniform_real_distribution<float> dist_s(0.001f, 0.1f);
+        std::vector<half>                     scales(static_cast<size_t>(num_groups) * N);
+        for (auto &v : scales)
+            v = __float2half(dist_s(gen_s));
+        return scales;
+    };
+
+    const std::vector<int8_t> gate_weight = random_weight(1123 + M);
+    const std::vector<int8_t> up_weight = random_weight(1457 + M);
+    const std::vector<half>   gate_scales = random_scales(1789 + M);
+    const std::vector<half>   up_scales = random_scales(2011 + M);
+
+    const std::vector<int8_t> gate_weight_p = permuteWeightT(gate_weight, N, K);
+    const std::vector<int8_t> up_weight_p = permuteWeightT(up_weight, N, K);
+    auto transpose_scales = [&](const std::vector<half> &scales) {
+        std::vector<half> scales_t(static_cast<size_t>(N) * num_groups);
+        for (int n = 0; n < N; ++n)
+            for (int g = 0; g < num_groups; ++g)
+                scales_t[static_cast<size_t>(n) * num_groups + g] =
+                    scales[static_cast<size_t>(g) * N + n];
+        return scales_t;
+    };
+    const std::vector<half> gate_scales_t = transpose_scales(gate_scales);
+    const std::vector<half> up_scales_t = transpose_scales(up_scales);
+
+    DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<int8_t> d_gate_weight_p(N * K);
+    DeviceBuffer<int8_t> d_up_weight_p(N * K);
+    DeviceBuffer<half>   d_gate_scales_t(N * num_groups);
+    DeviceBuffer<half>   d_up_scales_t(N * num_groups);
+    DeviceBuffer<half>   d_gate_ref(M * N);
+    DeviceBuffer<half>   d_up_ref(M * N);
+    DeviceBuffer<half>   d_gate_fused(M * N);
+
+    d_input.copyFromHost(input.data(), M * K);
+    d_gate_weight_p.copyFromHost(gate_weight_p.data(), N * K);
+    d_up_weight_p.copyFromHost(up_weight_p.data(), N * K);
+    d_gate_scales_t.copyFromHost(gate_scales_t.data(), N * num_groups);
+    d_up_scales_t.copyFromHost(up_scales_t.data(), N * num_groups);
+
+    ASSERT_TRUE(w8a16_matmul2_same_input_transposed(
+        d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_gate_ref.data(), N,
+        d_up_weight_p.data(), d_up_scales_t.data(), d_up_ref.data(), N, M, K, group_size));
+    silu_mul_inplace(d_gate_ref.data(), d_up_ref.data(), M * N);
+
+    ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted(
+        d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
+        d_up_scales_t.data(), d_gate_fused.data(), N, M, K, group_size));
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    std::vector<half> ref(M * N), fused(M * N);
+    d_gate_ref.copyToHost(ref.data(), M * N);
+    d_gate_fused.copyToHost(fused.data(), M * N);
+    cudaDeviceSynchronize();
+
+    int mismatches = 0;
+    for (size_t i = 0; i < ref.size(); ++i) {
+        if (memcmp(&ref[i], &fused[i], sizeof(half)) != 0) {
+            if (mismatches < 4)
+                ADD_FAILURE() << "gate/up silu bitwise mismatch at idx " << i << " (M=" << M
+                              << ",N=" << N << ",K=" << K << "): ref=" << __half2float(ref[i])
+                              << " fused=" << __half2float(fused[i]);
+            ++mismatches;
+        }
+    }
+    EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K;
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluEpilogueMatchesProjectionSiluBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "gate/up SiLU epilogue is gated to cc 12.x";
+    }
+    for (int M : {1, 2, 4, 8}) {
+        expectGateUpSiluEpilogueBitwiseMatches(M, 4864, 896, 128);
+    }
+    // 奇数 N 覆盖 warp/block 尾；非生产 K/gs 覆盖同一向量布局门控边界。
+    expectGateUpSiluEpilogueBitwiseMatches(4, 513, 256, 128);
+    expectGateUpSiluEpilogueBitwiseMatches(2, 896, 896, 256);
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
+    constexpr int        K = 256, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(3 * K), scales(N * (K / group_size)), out(3 * N);
+    DeviceBuffer<int8_t> weight(N * K);
+
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 3,
+        K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 1,
+        K, 64));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 1,
+        96, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
+        input.data(), nullptr, scales.data(), weight.data(), scales.data(), out.data(), N, 1, K,
+        group_size));
+}

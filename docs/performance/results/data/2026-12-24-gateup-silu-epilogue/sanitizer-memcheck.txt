@@ -1,0 +1,31 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.GateUpSiluEpilogue*:FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[==========] Running 3 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[2026-12-24 03:18:50.501] [info] [290455] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_290455.gguf
+[2026-12-24 03:18:50.501] [info] [290455] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 03:18:50.501] [info] [290455] GGUF parsing complete. Data offset: 2592
+[2026-12-24 03:18:50.501] [info] [290455] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 03:18:50.501] [info] [290455] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_290455.gguf
+[2026-12-24 03:18:50.501] [info] [290455] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_290455.gguf
+[2026-12-24 03:18:50.501] [info] [290455] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 03:18:50.501] [info] [290455] GGUF parsing complete. Data offset: 2592
+[2026-12-24 03:18:50.501] [info] [290455] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 03:18:50.501] [info] [290455] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 03:18:50.621] [info] [290455] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi (621 ms)
+[----------] 1 test from FfiPagedDispatchTest (621 ms total)
+
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise (175 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming (0 ms)
+[----------] 2 tests from W8A16MatMulTest (175 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 2 test suites ran. (796 ms total)
+[  PASSED  ] 3 tests.
+========= ERROR SUMMARY: 0 errors
