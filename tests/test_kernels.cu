@@ -242,52 +242,54 @@ TEST_F(RMSNormTest, FusedAddRMSNormMatchesSeparateKernels) {
 }
 
 TEST_F(RMSNormTest, FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise) {
-    int   batch_size = 4;
-    int   hidden_dim = 896;
-    float eps = 1e-6f;
-    int   total = batch_size * hidden_dim;
+    for (int hidden_dim : {896, 256, 128}) {
+        constexpr int   batch_size = 4;
+        constexpr float eps = 1e-6f;
+        const int       total = batch_size * hidden_dim;
 
-    auto input = randomFP16(total, 0.25f, 142);
-    auto residual = randomFP16(total, 0.25f, 143);
-    auto weight = randomWeights(hidden_dim, 223);
+        auto input = randomFP16(total, 0.25f, 142);
+        auto residual = randomFP16(total, 0.25f, 143);
+        auto weight = randomWeights(hidden_dim, 223);
 
-    DeviceBuffer<half> d_x_ref(total);
-    DeviceBuffer<half> d_x_dual(total);
-    DeviceBuffer<half> d_add(total);
-    DeviceBuffer<half> d_weight(hidden_dim);
-    DeviceBuffer<half> d_y_ref(total);
-    DeviceBuffer<half> d_y_dual(total);
-    DeviceBuffer<half> d_y_perm(total);
+        DeviceBuffer<half> d_x_ref(total);
+        DeviceBuffer<half> d_x_dual(total);
+        DeviceBuffer<half> d_add(total);
+        DeviceBuffer<half> d_weight(hidden_dim);
+        DeviceBuffer<half> d_y_ref(total);
+        DeviceBuffer<half> d_y_dual(total);
+        DeviceBuffer<half> d_y_perm(total);
 
-    d_x_ref.copyFromHost(input.data(), total);
-    d_x_dual.copyFromHost(input.data(), total);
-    d_add.copyFromHost(residual.data(), total);
-    d_weight.copyFromHost(weight.data(), hidden_dim);
+        d_x_ref.copyFromHost(input.data(), total);
+        d_x_dual.copyFromHost(input.data(), total);
+        d_add.copyFromHost(residual.data(), total);
+        d_weight.copyFromHost(weight.data(), hidden_dim);
 
-    add_inplace(d_x_ref.data(), d_add.data(), total);
-    rmsnorm(d_x_ref.data(), d_weight.data(), d_y_ref.data(), batch_size, hidden_dim, eps);
-    ASSERT_TRUE(add_rmsnorm_inplace_dualwrite(d_x_dual.data(), d_add.data(), d_weight.data(),
-                                              d_y_dual.data(), d_y_perm.data(), batch_size,
-                                              hidden_dim, eps));
-    cudaDeviceSynchronize();
-    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+        add_inplace(d_x_ref.data(), d_add.data(), total);
+        rmsnorm(d_x_ref.data(), d_weight.data(), d_y_ref.data(), batch_size, hidden_dim, eps);
+        ASSERT_TRUE(add_rmsnorm_inplace_dualwrite(d_x_dual.data(), d_add.data(), d_weight.data(),
+                                                  d_y_dual.data(), d_y_perm.data(), batch_size,
+                                                  hidden_dim, eps));
+        cudaDeviceSynchronize();
+        ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 
-    std::vector<half> x_ref(total), x_dual(total), y_ref(total), y_dual(total), y_perm(total);
-    d_x_ref.copyToHost(x_ref.data(), total);
-    d_x_dual.copyToHost(x_dual.data(), total);
-    d_y_ref.copyToHost(y_ref.data(), total);
-    d_y_dual.copyToHost(y_dual.data(), total);
-    d_y_perm.copyToHost(y_perm.data(), total);
-    cudaDeviceSynchronize();
+        std::vector<half> x_ref(total), x_dual(total), y_ref(total), y_dual(total), y_perm(total);
+        d_x_ref.copyToHost(x_ref.data(), total);
+        d_x_dual.copyToHost(x_dual.data(), total);
+        d_y_ref.copyToHost(y_ref.data(), total);
+        d_y_dual.copyToHost(y_dual.data(), total);
+        d_y_perm.copyToHost(y_perm.data(), total);
+        cudaDeviceSynchronize();
 
-    for (int i = 0; i < total; ++i) {
-        ASSERT_EQ(memcmp(&x_ref[i], &x_dual[i], sizeof(half)), 0) << "x mismatch at " << i;
-        ASSERT_EQ(memcmp(&y_ref[i], &y_dual[i], sizeof(half)), 0) << "y mismatch at " << i;
-    }
-    const std::vector<half> expected_perm = permuteLaneRowsForTest(y_ref, batch_size, hidden_dim);
-    for (int i = 0; i < total; ++i) {
-        ASSERT_EQ(memcmp(&y_perm[i], &expected_perm[i], sizeof(half)), 0)
-            << "permuted y mismatch at " << i;
+        for (int i = 0; i < total; ++i) {
+            ASSERT_EQ(memcmp(&x_ref[i], &x_dual[i], sizeof(half)), 0) << "x mismatch at " << i;
+            ASSERT_EQ(memcmp(&y_ref[i], &y_dual[i], sizeof(half)), 0) << "y mismatch at " << i;
+        }
+        const std::vector<half> expected_perm =
+            permuteLaneRowsForTest(y_ref, batch_size, hidden_dim);
+        for (int i = 0; i < total; ++i) {
+            ASSERT_EQ(memcmp(&y_perm[i], &expected_perm[i], sizeof(half)), 0)
+                << "permuted y mismatch at " << i;
+        }
     }
 }
 

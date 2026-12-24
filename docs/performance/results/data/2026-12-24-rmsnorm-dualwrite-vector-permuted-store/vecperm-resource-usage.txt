@@ -1,0 +1,17 @@
+/tmp/bench_rmsnorm_vecperm.cu(22): warning #177-D: function "inv_lane_pos" was declared but never referenced
+  static __attribute__((device)) __inline__ __attribute__((always_inline)) size_t inv_lane_pos(size_t p) {
+                                                                                  ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z44add_rmsnorm_inplace_dualwrite_vecperm_kernelP6__halfPKS_S2_S0_S0_if' for 'sm_120'
+ptxas info    : Function properties for _Z44add_rmsnorm_inplace_dualwrite_vecperm_kernelP6__halfPKS_S2_S0_S0_if
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 1 barriers, 132 bytes smem
+ptxas info    : Compile time = 14.183 ms
+ptxas info    : Compiling entry function '_Z32rmsnorm_dualwrite_vecperm_kernelPK6__halfS1_PS_S2_if' for 'sm_120'
+ptxas info    : Function properties for _Z32rmsnorm_dualwrite_vecperm_kernelPK6__halfS1_PS_S2_if
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 1 barriers, 132 bytes smem
+ptxas info    : Compile time = 12.510 ms

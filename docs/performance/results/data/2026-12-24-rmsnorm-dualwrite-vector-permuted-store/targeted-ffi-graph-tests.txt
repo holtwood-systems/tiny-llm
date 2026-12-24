@@ -1,0 +1,32 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 1/13 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ......................   Passed    0.19 sec
+      Start  48: FFITest.PagedKVStrategyMatchesContiguous
+ 2/13 Test  #48: FFITest.PagedKVStrategyMatchesContiguous .......................................   Passed   37.26 sec
+      Start  51: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+ 3/13 Test  #51: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise ......   Passed    0.21 sec
+      Start  53: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+ 4/13 Test  #53: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ............   Passed    0.22 sec
+      Start  61: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+ 5/13 Test  #61: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi .......................   Passed    0.22 sec
+      Start  62: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4
+ 6/13 Test  #62: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4 .................   Passed    0.24 sec
+      Start  65: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+ 7/13 Test  #65: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ........................   Passed    0.23 sec
+      Start 126: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+ 8/13 Test #126: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..........................   Passed   18.64 sec
+      Start 303: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+ 9/13 Test #303: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise ............   Passed    0.20 sec
+      Start 304: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+10/13 Test #304: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming ........................   Passed    0.20 sec
+      Start 310: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+11/13 Test #310: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise ...........   Passed    0.24 sec
+      Start 311: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+12/13 Test #311: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming ..................   Passed    0.20 sec
+      Start 318: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+13/13 Test #318: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise ...   Passed    0.34 sec
+
+100% tests passed, 0 tests failed out of 13
+
+Total Test time (real) =  58.39 sec

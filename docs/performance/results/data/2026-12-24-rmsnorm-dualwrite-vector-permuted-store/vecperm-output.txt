@@ -1,0 +1,3 @@
+verify,plain_y_bad,0,plain_perm_bad,0,add_y_bad,0,add_perm_bad,0
+base_ms,0.094464,new_ms,0.082912,ratio,1.1393
+base_range,0.093888,0.097056,new_range,0.080832,0.087776

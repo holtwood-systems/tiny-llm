@@ -1,0 +1,11 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z46add_rmsnorm_inplace_dualwrite_coalesced_kernelP6__halfPKS_S2_S0_S0_if' for 'sm_120'
+ptxas info    : Function properties for _Z46add_rmsnorm_inplace_dualwrite_coalesced_kernelP6__halfPKS_S2_S0_S0_if
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 33 registers, used 1 barriers, 144 bytes smem
+ptxas info    : Compile time = 17.153 ms
+ptxas info    : Compiling entry function '_Z34rmsnorm_dualwrite_coalesced_kernelPK6__halfS1_PS_S2_if' for 'sm_120'
+ptxas info    : Function properties for _Z34rmsnorm_dualwrite_coalesced_kernelPK6__halfS1_PS_S2_if
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 1 barriers, 144 bytes smem
+ptxas info    : Compile time = 13.491 ms

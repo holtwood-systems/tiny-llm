@@ -46,6 +46,10 @@ path 使用 `norm_output` 双写 + laneinput GEMV：
 实现与测量证据见
 [RTX 5070 Ti gate/up input lane-permutation 报告](../../../../docs/performance/results/2026-12-24-rtx5070ti-gateup-input-lane-permutation.md)。
 
+后续 producer 优化：[RMSNorm dual-write 合并 permuted store](./2026-12-24-rmsnorm-dualwrite-vector-permuted-store.md)
+重映射 output 阶段使 permuted 写变为 `uint2` coalesced store，不改 sum 归约或本
+laneinput gate/up 消费契约。
+
 ## Alternatives considered
 
 - **继续优化 gate/up input preload/manual pipeline** — 最强理由是不需要跨 kernel layout；

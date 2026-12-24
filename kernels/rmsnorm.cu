@@ -118,14 +118,27 @@ __global__ void rmsnorm_dualwrite_kernel(const half *__restrict__ input,
     }
     __syncthreads();
 
-    for (int i = tid; i < hidden_dim; i += block_size) {
-        float      val = __half2float(x[i]);
-        float      w = __half2float(weight[i]);
-        const half normalized = __float2half(val * rms_inv * w);
-        y[i] = normalized;
-        const size_t r = static_cast<size_t>(i);
-        const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
-        yp[pos] = normalized;
+    // 输出阶段按 128-element lane group 重映射到 warp：每个 lane 处理
+    // r=g*128+lane+32*j（j=0..3）。standard 写按固定 j 保持 warp 内连续，
+    // 四个 half 又恰是 permuted 布局中的连续 4 half，可一次 uint2 写出。
+    // 不改变 sum-of-squares 归约顺序，也不改变任一元素的 normalize/round 表达式。
+    const int ngroups = hidden_dim / 128;
+    for (int g = warp_id; g < ngroups; g += num_warps) {
+        half vals[4];
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int i = g * 128 + lane + 32 * j;
+            float     val = __half2float(x[i]);
+            float     w = __half2float(weight[i]);
+            vals[j] = __float2half(val * rms_inv * w);
+            y[i] = vals[j];
+        }
+        uint2 packed;
+        packed.x = static_cast<unsigned>(__half_as_ushort(vals[0])) |
+                   (static_cast<unsigned>(__half_as_ushort(vals[1])) << 16);
+        packed.y = static_cast<unsigned>(__half_as_ushort(vals[2])) |
+                   (static_cast<unsigned>(__half_as_ushort(vals[3])) << 16);
+        *reinterpret_cast<uint2 *>(yp + g * 128 + 4 * lane) = packed;
     }
 }
 
@@ -326,14 +339,26 @@ __global__ void add_rmsnorm_inplace_dualwrite_kernel(
     }
     __syncthreads();
 
-    for (int i = tid; i < hidden_dim; i += block_size) {
-        float      val = __half2float(data[i]);
-        float      w = __half2float(weight[i]);
-        const half normalized = __float2half(val * rms_inv * w);
-        y[i] = normalized;
-        const size_t r = static_cast<size_t>(i);
-        const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
-        yp[pos] = normalized;
+    // 与 plain dual-write 相同的 warp-group output 映射：sum-of-squares 与
+    // residual update 顺序不变，仅把 standard/permuted 输出合成 coalesced
+    // scalar/uint2 store。
+    const int ngroups = hidden_dim / 128;
+    for (int g = warp_id; g < ngroups; g += num_warps) {
+        half vals[4];
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int i = g * 128 + lane + 32 * j;
+            float     val = __half2float(data[i]);
+            float     w = __half2float(weight[i]);
+            vals[j] = __float2half(val * rms_inv * w);
+            y[i] = vals[j];
+        }
+        uint2 packed;
+        packed.x = static_cast<unsigned>(__half_as_ushort(vals[0])) |
+                   (static_cast<unsigned>(__half_as_ushort(vals[1])) << 16);
+        packed.y = static_cast<unsigned>(__half_as_ushort(vals[2])) |
+                   (static_cast<unsigned>(__half_as_ushort(vals[3])) << 16);
+        *reinterpret_cast<uint2 *>(yp + g * 128 + 4 * lane) = packed;
     }
 }
 
