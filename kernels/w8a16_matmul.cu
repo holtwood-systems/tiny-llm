@@ -1512,9 +1512,9 @@ static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, 
         total_n += ops[i].N;
     }
 
-    constexpr int              WARPS_PER_BLOCK = 4;
-    dim3                       block(WARPS_PER_BLOCK * 32);
-    dim3                       grid((total_n + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    const int                  warps_per_block = (M == 1) ? 2 : 4;
+    dim3                       block(warps_per_block * 32);
+    dim3                       grid((total_n + warps_per_block - 1) / warps_per_block);
     W8A16SmallMOperands<COUNT> operands{};
     for (int i = 0; i < COUNT; ++i)
         operands.ops[i] = ops[i];
@@ -1741,9 +1741,9 @@ static bool launchGateUpSiluPermuted(const half *input, const int8_t *gate_weigh
         return false;
     }
 
-    constexpr int WARPS_PER_BLOCK = 4;
-    dim3          block(WARPS_PER_BLOCK * 32);
-    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    const int warps_per_block = (M == 1) ? 2 : 4;
+    dim3      block(warps_per_block * 32);
+    dim3      grid((N + warps_per_block - 1) / warps_per_block);
     switch (M) {
     case 1:
         return launchGateUpSiluPermutedKernel<1>(input, gate_weight_t, gate_scales_t,
@@ -1999,9 +1999,9 @@ void w8a16_matmul_permuted(const half *input, const int8_t *weight, const half *
 
     const bool layout_permuted = (K % 128 == 0) && weight_t != nullptr && scales_t != nullptr;
     if (layout_permuted && group_size % 128 == 0) {
-        constexpr int WARPS_PER_BLOCK = 4; // 128 threads，与标量 small-M 路径一致
-        dim3          block(WARPS_PER_BLOCK * 32);
-        dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+        const int warps_per_block = (M == 1) ? 2 : 4;
+        dim3      block(warps_per_block * 32);
+        dim3      grid((N + warps_per_block - 1) / warps_per_block);
         switch (M) {
         case 1:
             w8a16_matmul_m1_permuted_kernel<<<grid, block, 0, stream>>>(input, weight_t, scales_t,
@@ -2052,9 +2052,9 @@ bool w8a16_matmul_permuted_residual(const half *input, const int8_t *weight, con
         return false;
     }
 
-    constexpr int WARPS_PER_BLOCK = 4;
-    dim3          block(WARPS_PER_BLOCK * 32);
-    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    const int warps_per_block = (M == 1) ? 2 : 4;
+    dim3      block(warps_per_block * 32);
+    dim3      grid((N + warps_per_block - 1) / warps_per_block);
     switch (M) {
     case 1:
         w8a16_matmul_smallm_permuted_residual_kernel<1>

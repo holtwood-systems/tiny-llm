@@ -1,0 +1,20 @@
+B 1 adapt total_us 1385.89
+  gateup 303.47
+  down 237.54
+  qkv_fused 88.33
+  oproj 78.57
+B 1 m1geom_scoped total_us 1379.95
+  gateup 301.72
+  down 235.31
+  qkv_fused 87.42
+  oproj 77.44
+B 8 adapt total_us 8834.28
+  gateup 2455.17
+  down 1899.79
+  qkv_fused 706.35
+  oproj 631.85
+B 8 m1geom total_us 8740.03
+  gateup 2418.9
+  down 1879.62
+  qkv_fused 694.86
+  oproj 620.16

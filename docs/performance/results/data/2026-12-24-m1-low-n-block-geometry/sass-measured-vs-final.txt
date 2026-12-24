@@ -1,0 +1,2 @@
+base_functions 120 new_functions 120 common 120 missing_in_base 0 missing_in_new 0 mismatch 0
+all_common_equal True
