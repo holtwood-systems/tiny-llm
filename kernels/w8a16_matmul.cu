@@ -675,6 +675,59 @@ __global__ void w8a16_matmul_smallm_laneinput_permuted_residual_kernel(
     }
 }
 
+// lane-permuted input non-residual kernel：主循环与 residual 变体完全相同，
+// 只把每个输出按原 small-M GEMV 契约 round 到 half 并写独立 output。
+// 该入口服务 attention o projection 等下游仍需要 projection output 的场景；
+// 不改变 lane-k 子集、j 升序累加或 warp 树归约。
+template <int MVAL>
+__global__ void w8a16_matmul_smallm_laneinput_permuted_kernel(const half *__restrict__ input_p,
+                                                              const int8_t *__restrict__ weight_p,
+                                                              const half *__restrict__ scales_t,
+                                                              half *__restrict__ output, int N,
+                                                              int K, int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float     acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m)
+        acc[m] = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        float          wf[4];
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            wf[j] = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+        }
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) {
+            const half *xbase = input_p + (size_t)m * K + 128 * g + 4 * lane;
+            const uint2 xv = *reinterpret_cast<const uint2 *>(xbase);
+            const half2 x01 = *reinterpret_cast<const half2 *>(&xv.x);
+            const half2 x23 = *reinterpret_cast<const half2 *>(&xv.y);
+            acc[m] += __half2float(x01.x) * wf[0];
+            acc[m] += __half2float(x01.y) * wf[1];
+            acc[m] += __half2float(x23.x) * wf[2];
+            acc[m] += __half2float(x23.y) * wf[3];
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * N + col] = __float2half(sum);
+    }
+}
+
 struct W8A16SmallMOperand {
     const int8_t *weight_t;
     const half   *scales_t;
@@ -1293,6 +1346,51 @@ bool w8a16_matmul_permuted_residual(const half *input, const int8_t *weight, con
     case 8:
         w8a16_matmul_smallm_permuted_residual_kernel<8>
             <<<grid, block, 0, stream>>>(input, weight_t, scales_t, hidden, N, K, group_size);
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool w8a16_matmul_laneinput_permuted(const half *input_p, const int8_t *weight, const half *scales,
+                                     const int8_t *weight_t, const half *scales_t, half *output,
+                                     int M, int N, int K, int group_size, cudaStream_t stream) {
+    if (input_p == nullptr || weight == nullptr || scales == nullptr || weight_t == nullptr ||
+        scales_t == nullptr || output == nullptr || output == input_p || M <= 0 || N <= 0 ||
+        K <= 0 || group_size <= 0 || g_force_reference) {
+        return false;
+    }
+    if ((K % 128) != 0 || (group_size % 128) != 0) {
+        return false;
+    }
+
+    // 与 residual 变体同一启用边界：input layout 收益目前只在 cc 12.x、M=4/8
+    // 的真实模型证据链内闭合；其他形状由调用方保留 standard-input fast path。
+    static const int cc_major = [] {
+        int device = 0;
+        int major = 0;
+        if (cudaGetDevice(&device) == cudaSuccess &&
+            cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                cudaSuccess) {
+            return major;
+        }
+        return 0;
+    }();
+    if (cc_major != 12) {
+        return false;
+    }
+
+    constexpr int WARPS_PER_BLOCK = 4;
+    dim3          block(WARPS_PER_BLOCK * 32);
+    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    switch (M) {
+    case 4:
+        w8a16_matmul_smallm_laneinput_permuted_kernel<4>
+            <<<grid, block, 0, stream>>>(input_p, weight_t, scales_t, output, N, K, group_size);
+        return true;
+    case 8:
+        w8a16_matmul_smallm_laneinput_permuted_kernel<8>
+            <<<grid, block, 0, stream>>>(input_p, weight_t, scales_t, output, N, K, group_size);
         return true;
     default:
         return false;

@@ -20,25 +20,26 @@ inline constexpr int kAttnMaxSplits = 32;
 // 推理逐层串行，同一时刻只有一个层在使用这些缓冲；每层独立分配会按
 // 层数线性放大显存（24 层 × ~0.9GB 必然 OOM）。
 struct LayerWorkspace {
-    half *norm_output = nullptr; // [max_batch, hidden_dim]
-    half *q_buf = nullptr;       // [max_batch, num_heads * head_dim]
-    half *k_buf = nullptr;       // [max_batch, num_kv_heads * head_dim]
-    half *v_buf = nullptr;       // [max_batch, num_kv_heads * head_dim]
-    half *attn_output = nullptr; // [max_batch, hidden_dim]（O 投影输出，非就地）
-    half *attn_buf = nullptr;    // [max_batch, hidden_dim]（注意力输出，O 投影输入）
-    half *ffn_gate = nullptr;    // [max_batch, intermediate_dim]
+    half *norm_output = nullptr;   // [max_batch, hidden_dim]
+    half *q_buf = nullptr;         // [max_batch, num_heads * head_dim]
+    half *k_buf = nullptr;         // [max_batch, num_kv_heads * head_dim]
+    half *v_buf = nullptr;         // [max_batch, num_kv_heads * head_dim]
+    half *attn_output = nullptr;   // [max_batch, hidden_dim]（O 投影输出，非就地）
+    half *attn_buf = nullptr;      // [max_batch, hidden_dim]（注意力输出，O 投影输入）
+    half *attn_buf_perm = nullptr; // [<=8, num_heads*head_dim] lane-permuted decode scratch
+    half *ffn_gate = nullptr;      // [max_batch, intermediate_dim]
     half *ffn_gate_perm = nullptr; // [<=8, intermediate_dim] lane-permuted decode scratch
-    half *ffn_up = nullptr;      // [max_batch, intermediate_dim]
-    half *ffn_output = nullptr;  // [max_batch, hidden_dim]
+    half *ffn_up = nullptr;        // [max_batch, intermediate_dim]
+    half *ffn_output = nullptr;    // [max_batch, hidden_dim]
     // split-KV partial：[num_heads * kAttnMaxSplits * (2 + head_dim)] fp32，布局见
     // kernels/attention.cuh。kernel 零分配，缓冲由这里持有（层间串行，可复用）。
     float *attn_partial = nullptr;
     // fused split-KV fan-in counters：[attn_partial_rows, num_heads] unsigned int。
     // 初始为 0；fused kernel 最后一个 block 在退出前复位为 0。
     unsigned int *attn_combine_counters = nullptr;
-    int    attn_partial_rows = 0; // batch split-KV partial row capacity
-    int    max_batch_tokens = 0;
-    bool   allocated = false;
+    int           attn_partial_rows = 0; // batch split-KV partial row capacity
+    int           max_batch_tokens = 0;
+    bool          allocated = false;
 
     void allocate(const ModelConfig &config);
     void free();

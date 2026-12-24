@@ -106,6 +106,18 @@ bool w8a16_matmul_permuted_residual(const half *__restrict__ input,    // [M, K]
                                     half *__restrict__ hidden,         // [M, N] FP16 in/out
                                     int M, int N, int K, int group_size, cudaStream_t stream = 0);
 
+// lane-permuted input non-residual 变体：数值语义与 w8a16_matmul_permuted
+// small-M fast path 完全相同，只是 input 已为 lane-permuted 布局。启用边界与
+// residual 变体相同（cc 12.x、M∈{4,8}、K%128==0、group_size%128==0）；
+// 不支持时返回 false，调用方必须回退 standard input。
+bool w8a16_matmul_laneinput_permuted(const half *__restrict__ input_p, // [M, K] FP16，lane-permuted
+                                     const int8_t *__restrict__ weight, // [K, N] INT8
+                                     const half *__restrict__ scales,   // [K/group_size, N] FP16
+                                     const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）
+                                     const half *__restrict__ scales_t, // [N, K/group_size] FP16
+                                     half *__restrict__ output,         // [M, N] FP16
+                                     int M, int N, int K, int group_size, cudaStream_t stream = 0);
+
 // lane-permuted input 变体：input 必须已经由 w8a16_pack_input_lane_permuted
 // 或等价 producer 按 K%128 列内 lane 布局写入。数值语义与
 // w8a16_matmul_permuted_residual 完全相同；差异只是 kernel 用一次 8-byte

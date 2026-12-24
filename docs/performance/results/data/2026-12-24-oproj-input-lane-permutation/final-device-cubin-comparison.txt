@@ -1,0 +1,9 @@
+device-cubin provenance comparison for measurement binaries
+the final source added only defensive host-side alias validation and whitespace formatting
+after measurement; all extracted device cubins in the original measurement harnesses and
+the final post-format harnesses are byte-identical, so the measured GPU code is the same
+as the final GPU code.
+
+wall harness extracted cubins: 11 vs 11; identical 11 of 11
+attrib harness extracted cubins: 11 vs 11; identical 11 of 11
+all identical: True

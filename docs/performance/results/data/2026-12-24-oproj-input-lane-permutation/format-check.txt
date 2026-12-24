@@ -1,0 +1,14 @@
+clang-format provenance / regression check
+tool: pip clang-format 18.1.8 binary, project .clang-format
+scope: whole-file dry-run counts for files touched by this milestone
+note: HEAD already has pre-existing whole-file violations in several files; final counts are not worse in any touched file. This is not a claim that the whole repository passes the CI Format gate.
+
+file	head_errors	final_errors
+include/tiny_llm/transformer.h	12	0
+kernels/attention.cu	12	11
+kernels/attention.cuh	0	0
+kernels/w8a16_matmul.cu	41	41
+kernels/w8a16_matmul.cuh	9	9
+src/transformer.cpp	16	16
+tests/test_attention_splitkv.cpp	24	23
+tests/test_w8a16_matmul.cu	8	8

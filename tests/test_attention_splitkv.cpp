@@ -699,7 +699,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     constexpr int batch = 3;
     constexpr int hq = 4;
     constexpr int hkv = 2;
-    constexpr int hd = 32;
+    // q_stride = 4*64 = 256，覆盖两个 128 lane-permutation 组；只用一组
+    // 无法发现 group base `(e & ~127)` 接线错误。
+    constexpr int hd = 64;
     constexpr int block_size = 8;
     constexpr int max_blocks = 16;
     constexpr int table_stride = max_blocks;
@@ -724,8 +726,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     const std::vector<int> visible = {0, 7, 23};
 
     DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems),
-        out_ref(batch * q_stride), out_batch(batch * q_stride);
-    DeviceBuffer<int>   dt(tables.size()), dl(visible.size());
+        out_ref(batch * q_stride), out_batch(batch * q_stride), out_dual(batch * q_stride),
+        out_perm(batch * q_stride);
+    DeviceBuffer<int>          dt(tables.size()), dl(visible.size());
     DeviceBuffer<float>        partial_ref(partial_row), partial_batch(batch * partial_row);
     DeviceBuffer<unsigned int> counters(batch * hq);
     ASSERT_EQ(cudaMemset(counters.data(), 0, counters.bytes()), cudaSuccess);
@@ -737,6 +740,8 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     dl.copyFromHost(visible.data(), visible.size());
     cudaMemset(out_ref.data(), 0, batch * q_stride * sizeof(half));
     cudaMemset(out_batch.data(), 0, batch * q_stride * sizeof(half));
+    cudaMemset(out_dual.data(), 0, batch * q_stride * sizeof(half));
+    cudaMemset(out_perm.data(), 0, batch * q_stride * sizeof(half));
 
     const float scale = 1.0f / std::sqrt(static_cast<float>(hd));
     for (int r = 0; r < batch; ++r) {
@@ -749,12 +754,33 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
         dq.data(), dk.data(), dv.data(), dt.data(), out_batch.data(), scale, batch, hq, hkv, hd,
         dl.data(), block_size, max_blocks, table_len, table_stride, partial_batch.data(),
         counters.data(), splits);
+    attention_decode_paged_splitkv_batch_fused_dualwrite(
+        dq.data(), dk.data(), dv.data(), dt.data(), out_dual.data(), out_perm.data(), scale, batch,
+        hq, hkv, hd, dl.data(), block_size, max_blocks, table_len, table_stride,
+        partial_batch.data(), counters.data(), splits);
 
-    std::vector<half> ref(batch * q_stride), bat(batch * q_stride);
+    std::vector<half> ref(batch * q_stride), bat(batch * q_stride), dual(batch * q_stride),
+        perm(batch * q_stride);
     out_ref.copyToHost(ref.data(), ref.size());
     out_batch.copyToHost(bat.data(), bat.size());
+    out_dual.copyToHost(dual.data(), dual.size());
+    out_perm.copyToHost(perm.data(), perm.size());
     ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
     EXPECT_TRUE(bitwiseEqual(ref, bat)) << "batched fused split-KV 必须与逐行 kernel 逐位一致";
+    EXPECT_TRUE(bitwiseEqual(ref, dual)) << "dual-write standard output 必须保持逐位不变";
+
+    std::vector<half> expected_perm(ref.size());
+    for (int r = 0; r < batch; ++r) {
+        for (int e = 0; e < q_stride; ++e) {
+            const size_t idx = static_cast<size_t>(e);
+            const size_t pos =
+                (idx & ~static_cast<size_t>(127)) | ((idx & 31) << 2) | ((idx >> 5) & 3);
+            expected_perm[static_cast<size_t>(r) * q_stride + pos] =
+                ref[static_cast<size_t>(r) * q_stride + e];
+        }
+    }
+    EXPECT_TRUE(bitwiseEqual(expected_perm, perm))
+        << "dual-write permuted output 必须是 standard output 的纯布局副本";
 
     std::vector<unsigned int> counter_host(batch * hq, 1u);
     counters.copyToHost(counter_host.data(), counter_host.size());

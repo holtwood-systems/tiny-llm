@@ -1,0 +1,38 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.LaneInputPermuted*:SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels:FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[==========] Running 5 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (379 ms)
+[----------] 1 test from SplitKvBatchTest (379 ms total)
+
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+[2026-12-24 08:16:04.546] [info] [327114] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_327114.gguf
+[2026-12-24 08:16:04.546] [info] [327114] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 08:16:04.546] [info] [327114] GGUF parsing complete. Data offset: 2592
+[2026-12-24 08:16:04.546] [info] [327114] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 08:16:04.546] [info] [327114] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_327114.gguf
+[2026-12-24 08:16:04.546] [info] [327114] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_327114.gguf
+[2026-12-24 08:16:04.546] [info] [327114] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 08:16:04.546] [info] [327114] GGUF parsing complete. Data offset: 2592
+[2026-12-24 08:16:04.546] [info] [327114] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 08:16:04.546] [info] [327114] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 08:16:04.708] [info] [327114] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi (29608 ms)
+[----------] 1 test from FfiPagedDispatchTest (29608 ms total)
+
+[----------] 3 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise (55 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise (125 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming (0 ms)
+[----------] 3 tests from W8A16MatMulTest (181 ms total)
+
+[----------] Global test environment tear-down
+[==========] 5 tests from 3 test suites ran. (30169 ms total)
+[  PASSED  ] 5 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

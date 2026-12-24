@@ -1,0 +1,19 @@
+attention batch splitkv sm_120 resource usage comparison
+baseline object: git archive of 4154dc1 libtiny_llm_base.a
+fused object: patched final build-sm120 libtiny_llm_fused.a
+
+baseline:
+ Function _ZN8tiny_llm7kernels43attention_decode_paged_splitkv_batch_kernelILb1EEEvPK6__halfS4_S4_PKiPS2_fiiiS6_iiiiPfiPj:
+  REG:66 STACK:0 SHARED:1040 LOCAL:0 CONSTANT[0]:1000 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels43attention_decode_paged_splitkv_batch_kernelILb0EEEvPK6__halfS4_S4_PKiPS2_fiiiS6_iiiiPfiPj:
+  REG:46 STACK:0 SHARED:1024 LOCAL:0 CONSTANT[0]:1000 TEXTURE:0 SURFACE:0 SAMPLER:0
+
+fused:
+ Function _ZN8tiny_llm7kernels43attention_decode_paged_splitkv_batch_kernelILb1ELb0EEEvPK6__halfS4_S4_PKiPS2_S7_fiiiS6_iiiiPfiPj:
+  REG:66 STACK:0 SHARED:1040 LOCAL:0 CONSTANT[0]:1008 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels43attention_decode_paged_splitkv_batch_kernelILb1ELb1EEEvPK6__halfS4_S4_PKiPS2_S7_fiiiS6_iiiiPfiPj:
+  REG:64 STACK:0 SHARED:1040 LOCAL:0 CONSTANT[0]:1008 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels43attention_decode_paged_splitkv_batch_kernelILb0ELb0EEEvPK6__halfS4_S4_PKiPS2_S7_fiiiS6_iiiiPfiPj:
+  REG:46 STACK:0 SHARED:1024 LOCAL:0 CONSTANT[0]:1008 TEXTURE:0 SURFACE:0 SAMPLER:0
+
+note: static resource counts are context for codegen shape only; they are not causal performance evidence.

@@ -1,0 +1,53 @@
+B=8 eager CUPTI attribution (us/step, median over steps)
+  attention                  434.658 ->   425.465   delta   -9.193
+  oproj                      230.522 ->     0.000   delta -230.522
+  oproj_laneinput              0.000 ->   139.581   delta +139.581
+  gateup_silu                535.887 ->   535.271   delta   -0.616
+  down_laneinput_residual    596.004 ->   595.191   delta   -0.813
+  down_input_pack              0.000 ->     0.000   delta   +0.000
+  qkv                        291.180 ->   290.667   delta   -0.513
+  lmhead                     460.599 ->   462.439   delta   +1.840
+  other                      209.225 ->   211.020   delta   +1.794
+  oproj laneinput speedup proxy: 1.652x (kernel-only medians)
+  total_kernel_duration     2758.044 ->  2658.444   delta  -99.600 (-3.61%)
+  kernels/step [198] -> [198]; oproj count [24] -> [0]; oproj laneinput count [0] -> [24]; attention count [24] -> [24]
+  base step totals:   [2778.51, 2770.76, 2767.27, 2761.24, 2754.85, 2748.95, 2749.36, 2749.8]
+  fused step totals:  [2959.91, 2666.39, 2660.17, 2655.68, 2656.72, 2797.93, 2653.45, 2653.11]
+
+B=4 eager CUPTI attribution (us/step, median over steps)
+  attention                  262.024 ->   251.137   delta  -10.887
+  oproj                      132.997 ->     0.000   delta -132.997
+  oproj_laneinput              0.000 ->    97.818   delta  +97.818
+  gateup_silu                364.675 ->   365.479   delta   +0.803
+  down_laneinput_residual    357.875 ->   358.391   delta   +0.515
+  down_input_pack              0.000 ->     0.000   delta   +0.000
+  qkv                        135.363 ->   135.383   delta   +0.020
+  lmhead                     324.203 ->   324.187   delta   -0.016
+  other                      206.981 ->   210.514   delta   +3.533
+  oproj laneinput speedup proxy: 1.360x (kernel-only medians)
+  total_kernel_duration     1786.483 ->  1744.278   delta  -42.205 (-2.36%)
+  kernels/step [198] -> [198]; oproj count [24] -> [0]; oproj laneinput count [0] -> [24]; attention count [24] -> [24]
+  base step totals:   [1795.58, 1786.76, 1788.86, 1786.21, 1783.62, 1778.92, 1792.3, 1780.29]
+  fused step totals:  [1752.87, 1751.35, 1744.13, 1742.73, 1747.56, 1740.31, 1737.54, 1744.42]
+
+B=8 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=2.776564 fused=2.730703 delta=-1.652% (base,fused)
+  round 1: base=2.796900 fused=2.774809 delta=-0.790% (fused,base)
+  round 2: base=2.859650 fused=2.690019 delta=-5.932% (base,fused)
+  round 3: base=2.792660 fused=2.758405 delta=-1.227% (fused,base)
+  round 4: base=2.904829 fused=2.801764 delta=-3.548% (base,fused)
+  round 5: base=2.902969 fused=2.800955 delta=-3.514% (fused,base)
+  round 6: base=2.781768 fused=2.679253 delta=-3.685% (base,fused)
+  round 7: base=2.851170 fused=2.691316 delta=-5.607% (fused,base)
+  median delta -3.531%; mean -3.244%; range -5.932%..-0.790%
+  final checksums: ['2089185515900879988']
+  step checksum unique counts: [5]
+
+B=4 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=1.844342 fused=1.743464 delta=-5.470% (base,fused)
+  round 1: base=1.752145 fused=1.696617 delta=-3.169% (fused,base)
+  round 2: base=1.876152 fused=1.789637 delta=-4.611% (base,fused)
+  round 3: base=1.851179 fused=1.801010 delta=-2.710% (fused,base)
+  median delta -3.890%; mean -3.990%; range -5.470%..-2.710%
+  final checksums: ['531360645431241568']
+  step checksum unique counts: [4]

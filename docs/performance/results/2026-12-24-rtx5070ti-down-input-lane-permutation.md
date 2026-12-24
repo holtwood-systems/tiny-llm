@@ -12,6 +12,8 @@
 > 对照证据与 M=1/2 排除依据，但“每层一个 pack”不再是当前 Qwen production fast path
 > 的最终形态。后续证据见
 > [gate/up 双写 lane-permuted down input](2026-12-24-rtx5070ti-gateup-dualwrite-lane-layout.md)。
+> 同一置换思想此后也由独立的 attention producer 双写契约接入 o projection，见
+> [o projection input lane-permutation](2026-12-24-rtx5070ti-oproj-input-lane-permutation.md)。
 
 ## 1. 环境与 provenance
 

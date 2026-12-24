@@ -518,9 +518,11 @@ void attention_decode_paged(const half *query, const half *k_pool_layer, const h
 // 全空（visible == 0）时所有 m_i = -FLT_MAX ⇒ M = -FLT_MAX、全部 w_i = 1、L = Σ l_i = 0、
 // ACC = 0 ⇒ out = 0·(1/(0+1e-9)) = 0：与 test_paged_direct.cpp 冻结的「visible = 0 → 全 0」
 // 语义一致，且不产生 NaN。
-__device__ __forceinline__ void splitkv_combine_output(const float *__restrict__ base,
-                                                       half *__restrict__ o, int head_dim,
-                                                       int num_splits, int tid, int nthreads) {
+template <bool kDualWrite>
+__device__ __forceinline__ void
+splitkv_combine_output_impl(const float *__restrict__ base, half *__restrict__ o,
+                            half *__restrict__ output_lane_permuted_row, size_t head_offset,
+                            int head_dim, int num_splits, int tid, int nthreads) {
     const int stride = 2 + head_dim;
     float     M = -FLT_MAX;
     for (int s = 0; s < num_splits; ++s) {
@@ -544,8 +546,30 @@ __device__ __forceinline__ void splitkv_combine_output(const float *__restrict__
             const float w = (m == M) ? 1.0f : __expf(m - M);
             acc += base[static_cast<size_t>(s) * stride + 2 + d] * w;
         }
-        o[d] = __float2half(acc * inv_sum);
+        const half out = __float2half(acc * inv_sum);
+        o[d] = out;
+        if constexpr (kDualWrite) {
+            // e 是 o projection input 行内的扁平 hidden 维索引。permuted 写只是
+            // 同一个 half bit 的布局副本，不参与 combine 算术；standard o[d] 仍保留。
+            const size_t e = head_offset + static_cast<size_t>(d);
+            const size_t pos = (e & ~static_cast<size_t>(127)) | ((e & 31) << 2) | ((e >> 5) & 3);
+            output_lane_permuted_row[pos] = out;
+        }
     }
+}
+
+__device__ __forceinline__ void splitkv_combine_output(const float *__restrict__ base,
+                                                       half *__restrict__ o, int head_dim,
+                                                       int num_splits, int tid, int nthreads) {
+    splitkv_combine_output_impl<false>(base, o, nullptr, 0, head_dim, num_splits, tid, nthreads);
+}
+
+__device__ __forceinline__ void
+splitkv_combine_output_dualwrite(const float *__restrict__ base, half *__restrict__ o,
+                                 half *__restrict__ output_lane_permuted_row, size_t head_offset,
+                                 int head_dim, int num_splits, int tid, int nthreads) {
+    splitkv_combine_output_impl<true>(base, o, output_lane_permuted_row, head_offset, head_dim,
+                                      num_splits, tid, nthreads);
 }
 
 // split-KV fan-in：采用 CUDA threadFenceReduction 的 canonical ticket 协议，兼容项目
@@ -723,14 +747,14 @@ __global__ void attention_decode_paged_splitkv_kernel(
     }
 }
 
-template <bool kFusedCombine>
+template <bool kFusedCombine, bool kDualWrite>
 __global__ void attention_decode_paged_splitkv_batch_kernel(
     const half *__restrict__ query, const half *__restrict__ k_pool_layer,
     const half *__restrict__ v_pool_layer, const int *__restrict__ block_tables,
-    half *__restrict__ output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
-    const int *__restrict__ device_visible_tokens, int block_size, int max_num_blocks,
-    int table_len, int table_stride, float *__restrict__ partial, int num_splits,
-    unsigned int *__restrict__ combine_counters) {
+    half *__restrict__ output, half *__restrict__ output_lane_permuted, float scale,
+    int num_q_heads, int num_kv_heads, int head_dim, const int *__restrict__ device_visible_tokens,
+    int block_size, int max_num_blocks, int table_len, int table_stride,
+    float *__restrict__ partial, int num_splits, unsigned int *__restrict__ combine_counters) {
     const int               row = blockIdx.z;
     const int               visible_tokens = device_visible_tokens[row];
     const int               q_head = blockIdx.x;
@@ -784,8 +808,16 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     if constexpr (kFusedCombine) {
         unsigned int *counter = combine_counters + static_cast<size_t>(row) * num_q_heads + q_head;
         if (splitkv_last_block_arrives(counter, num_splits, tid)) {
-            const float *base = partial + row_base + static_cast<size_t>(q_head) * num_splits * stride;
-            splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+            const float *base =
+                partial + row_base + static_cast<size_t>(q_head) * num_splits * stride;
+            if constexpr (kDualWrite) {
+                half *perm_row = output_lane_permuted + static_cast<size_t>(row) * q_stride;
+                splitkv_combine_output_dualwrite(base, o, perm_row,
+                                                 static_cast<size_t>(q_head) * head_dim, head_dim,
+                                                 num_splits, tid, nthreads);
+            } else {
+                splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
+            }
             splitkv_reset_counter(counter, tid);
         }
     }
@@ -821,13 +853,46 @@ void attention_decode_paged_splitkv_batch(
                                static_cast<size_t>(head_dim) * sizeof(half);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
               static_cast<unsigned>(batch));
-    attention_decode_paged_splitkv_batch_kernel<false><<<grid, 128, shared_size, stream>>>(
-        query, k_pool_layer, v_pool_layer, block_tables, output, scale, num_q_heads, num_kv_heads,
-        head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, table_stride,
-        partial_workspace, num_splits, nullptr);
+    attention_decode_paged_splitkv_batch_kernel<false, false><<<grid, 128, shared_size, stream>>>(
+        query, k_pool_layer, v_pool_layer, block_tables, output, nullptr, scale, num_q_heads,
+        num_kv_heads, head_dim, device_visible_tokens, block_size, max_num_blocks, table_len,
+        table_stride, partial_workspace, num_splits, nullptr);
     dim3 cgrid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(batch));
     attention_splitkv_combine_batch_kernel<<<cgrid, 128, 0, stream>>>(partial_workspace, output,
                                                                       head_dim, num_splits);
+}
+
+static void launch_attention_decode_paged_splitkv_batch_fused(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, half *output_lane_permuted, float scale, int batch, int num_q_heads,
+    int num_kv_heads, int head_dim, const int *device_visible_tokens, int block_size,
+    int max_num_blocks, int table_len, int table_stride, float *partial_workspace,
+    unsigned int *combine_counters, int num_splits, bool dualwrite, cudaStream_t stream) {
+    if (!query || !k_pool_layer || !v_pool_layer || !block_tables || !output ||
+        !device_visible_tokens || !partial_workspace || !combine_counters || batch <= 0 ||
+        num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 || block_size <= 0 ||
+        max_num_blocks <= 0 || table_stride <= 0 || num_splits < 1 || num_splits > 65535 ||
+        (dualwrite && (output_lane_permuted == nullptr || output_lane_permuted == output ||
+                       ((num_q_heads * head_dim) % 128) != 0)))
+        return;
+    AttentionSmemLayout layout{head_dim};
+    const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
+                               static_cast<size_t>(head_dim) * sizeof(half);
+    dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
+              static_cast<unsigned>(batch));
+    if (dualwrite) {
+        attention_decode_paged_splitkv_batch_kernel<true, true><<<grid, 128, shared_size, stream>>>(
+            query, k_pool_layer, v_pool_layer, block_tables, output, output_lane_permuted, scale,
+            num_q_heads, num_kv_heads, head_dim, device_visible_tokens, block_size, max_num_blocks,
+            table_len, table_stride, partial_workspace, num_splits, combine_counters);
+    } else {
+        attention_decode_paged_splitkv_batch_kernel<true, false>
+            <<<grid, 128, shared_size, stream>>>(query, k_pool_layer, v_pool_layer, block_tables,
+                                                 output, nullptr, scale, num_q_heads, num_kv_heads,
+                                                 head_dim, device_visible_tokens, block_size,
+                                                 max_num_blocks, table_len, table_stride,
+                                                 partial_workspace, num_splits, combine_counters);
+    }
 }
 
 void attention_decode_paged_splitkv_batch_fused(
@@ -836,20 +901,22 @@ void attention_decode_paged_splitkv_batch_fused(
     const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
     int table_stride, float *partial_workspace, unsigned int *combine_counters, int num_splits,
     cudaStream_t stream) {
-    if (!query || !k_pool_layer || !v_pool_layer || !block_tables || !output ||
-        !device_visible_tokens || !partial_workspace || !combine_counters || batch <= 0 ||
-        num_q_heads <= 0 || num_kv_heads <= 0 || head_dim <= 0 || block_size <= 0 ||
-        max_num_blocks <= 0 || table_stride <= 0 || num_splits < 1 || num_splits > 65535)
-        return;
-    AttentionSmemLayout layout{head_dim};
-    const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
-                               static_cast<size_t>(head_dim) * sizeof(half);
-    dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
-              static_cast<unsigned>(batch));
-    attention_decode_paged_splitkv_batch_kernel<true><<<grid, 128, shared_size, stream>>>(
-        query, k_pool_layer, v_pool_layer, block_tables, output, scale, num_q_heads, num_kv_heads,
-        head_dim, device_visible_tokens, block_size, max_num_blocks, table_len, table_stride,
-        partial_workspace, num_splits, combine_counters);
+    launch_attention_decode_paged_splitkv_batch_fused(
+        query, k_pool_layer, v_pool_layer, block_tables, output, nullptr, scale, batch, num_q_heads,
+        num_kv_heads, head_dim, device_visible_tokens, block_size, max_num_blocks, table_len,
+        table_stride, partial_workspace, combine_counters, num_splits, false, stream);
+}
+
+void attention_decode_paged_splitkv_batch_fused_dualwrite(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, half *output_lane_permuted, float scale, int batch, int num_q_heads,
+    int num_kv_heads, int head_dim, const int *device_visible_tokens, int block_size,
+    int max_num_blocks, int table_len, int table_stride, float *partial_workspace,
+    unsigned int *combine_counters, int num_splits, cudaStream_t stream) {
+    launch_attention_decode_paged_splitkv_batch_fused(
+        query, k_pool_layer, v_pool_layer, block_tables, output, output_lane_permuted, scale, batch,
+        num_q_heads, num_kv_heads, head_dim, device_visible_tokens, block_size, max_num_blocks,
+        table_len, table_stride, partial_workspace, combine_counters, num_splits, true, stream);
 }
 
 void attention_decode_splitkv(const half *query, const half *k_cache, const half *v_cache,

@@ -86,7 +86,9 @@ workload、cc12 门控，不外推）：
 - B=4 paged eager CUPTI：down chain 573.563→392.519 μs/step（1.461×），total -9.00%；
   production wall median -8.80%，四轮均为负。
 - 原型 cold-weight CUDA Graph 中，down M=8 现行 v6 33.777 μs、input-permuted v9
-  19.831 μs、计入 pack 的 v10 20.644 μs；oproj M=8 也显示潜在收益但**未接生产**。
+  19.831 μs、计入 pack 的 v10 20.644 μs；oproj M=8 当时仅显示潜在收益，后续已由
+  [o projection input lane-permutation](./2026-12-24-oproj-input-lane-permutation.md)
+  用独立的 attention producer 双写契约接入生产。
 
 代价与边界：首次落地形态每层增加一个 pack kernel/graph 节点，并新增一份共享
 `ffn_gate_perm` scratch；该 scratch 只在共享 `LayerWorkspace` 中按 small-M 上限 8 行分配一份，
@@ -96,8 +98,10 @@ layout、缺指针、非 cc12 都回退。由于 input pack 是纯布局复制�
 数值风险。
 
 重访触发：[producer 双写](./2026-12-24-gateup-dualwrite-lane-layout.md) 已经消除
-production fast path 的 pack；若实现 oproj input permutation、支持非 2 幂 batch、新架构或
-更大 batch，必须重新测量 M 门控。尤其不能把 M=1/2 原型正收益当作启用依据。
+production fast path 的 pack；o projection input permutation 已由
+[o projection input lane-permutation](./2026-12-24-oproj-input-lane-permutation.md) 落地；
+若支持非 2 幂 batch、新架构或更大 batch，必须重新测量 M 门控。尤其不能把 M=1/2
+原型正收益当作启用依据。
 
 ## Verification
 

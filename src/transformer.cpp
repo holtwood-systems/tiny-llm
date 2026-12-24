@@ -165,6 +165,13 @@ bool isLaneInputDownCandidate(const TransformerWeights &weights, int rows, int i
            weights.w2.scales_t != nullptr;
 }
 
+bool isLaneInputOProjectionCandidate(const TransformerWeights &weights, int rows, int q_dim) {
+    return isCc12() && isSupportedLaneInputSmallM(rows) && (q_dim % 128) == 0 &&
+           (weights.wo.group_size % 128) == 0 && weights.wo.data != nullptr &&
+           weights.wo.scales != nullptr && weights.wo.data_t != nullptr &&
+           weights.wo.scales_t != nullptr;
+}
+
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
                   int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
@@ -201,6 +208,10 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         CUDA_CHECK(cudaMalloc(&v_buf, kv_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&attn_output, hidden_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&attn_buf, hidden_size * sizeof(half)));
+        // attention output lane-permuted scratch 只服务 small-M batch decode fast path，
+        // 与 ffn_gate_perm 一样不按 prefill 全序列分配。
+        CUDA_CHECK(cudaMalloc(&attn_buf_perm, static_cast<size_t>(8) * config.num_heads *
+                                                  config.head_dim * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&ffn_gate, ffn_size * sizeof(half)));
         // lane-permuted input 只服务 small-M decode fast path（M<=8），不给 prefill
         // 全序列复制一份大 scratch。
@@ -240,6 +251,7 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         cleanup(v_buf);
         cleanup(attn_output);
         cleanup(attn_buf);
+        cleanup(attn_buf_perm);
         cleanup(ffn_gate);
         cleanup(ffn_gate_perm);
         cleanup(ffn_up);
@@ -262,6 +274,8 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
         cudaMemset(v_buf, 0, kv_size * sizeof(half));
         cudaMemset(attn_output, 0, hidden_size * sizeof(half));
         cudaMemset(attn_buf, 0, hidden_size * sizeof(half));
+        cudaMemset(attn_buf_perm, 0,
+                   static_cast<size_t>(8) * config.num_heads * config.head_dim * sizeof(half));
         cudaMemset(ffn_gate, 0, ffn_size * sizeof(half));
         cudaMemset(ffn_gate_perm, 0,
                    static_cast<size_t>(8) * config.intermediate_dim * sizeof(half));
@@ -292,6 +306,7 @@ void LayerWorkspace::free() {
     safe_free(v_buf);
     safe_free(attn_output);
     safe_free(attn_buf);
+    safe_free(attn_buf_perm);
     safe_free(ffn_gate);
     safe_free(ffn_gate_perm);
     safe_free(ffn_up);
@@ -584,12 +599,25 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
     const bool use_batch_attention = use_direct && use_split && contiguous_block_tables &&
                                      contiguous_decode_len && same_visible_blocks &&
                                      batch <= ws_->attn_partial_rows;
+    // attn_buf_perm 只在本步 batch fused attention 实际执行时由 combine epilogue 刷新；
+    // 逐行 fallback/prefill/非 conforming shape 均不得消费它。
+    const bool use_oproj_laneinput =
+        use_batch_attention && isLaneInputOProjectionCandidate(weights_, batch, q_dim);
     if (use_batch_attention) {
-        kernels::attention_decode_paged_splitkv_batch_fused(
-            ws_->q_buf, k_pool_layer, v_pool_layer, kv0.block_table, ws_->attn_buf, scale, batch,
-            config_.num_heads, config_.num_kv_heads, config_.head_dim, kv0.decode_len,
-            kv0.block_size, kv0.max_num_blocks, kv0.visible_blocks, kv0.max_num_blocks,
-            ws_->attn_partial, ws_->attn_combine_counters, num_splits, stream);
+        if (use_oproj_laneinput) {
+            kernels::attention_decode_paged_splitkv_batch_fused_dualwrite(
+                ws_->q_buf, k_pool_layer, v_pool_layer, kv0.block_table, ws_->attn_buf,
+                ws_->attn_buf_perm, scale, batch, config_.num_heads, config_.num_kv_heads,
+                config_.head_dim, kv0.decode_len, kv0.block_size, kv0.max_num_blocks,
+                kv0.visible_blocks, kv0.max_num_blocks, ws_->attn_partial,
+                ws_->attn_combine_counters, num_splits, stream);
+        } else {
+            kernels::attention_decode_paged_splitkv_batch_fused(
+                ws_->q_buf, k_pool_layer, v_pool_layer, kv0.block_table, ws_->attn_buf, scale,
+                batch, config_.num_heads, config_.num_kv_heads, config_.head_dim, kv0.decode_len,
+                kv0.block_size, kv0.max_num_blocks, kv0.visible_blocks, kv0.max_num_blocks,
+                ws_->attn_partial, ws_->attn_combine_counters, num_splits, stream);
+        }
     }
 
     for (int r = 0; r < batch; ++r) {
@@ -636,9 +664,18 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
             }
         }
     }
-    kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales,
-                                   weights_.wo.data_t, weights_.wo.scales_t, ws_->attn_output,
-                                   batch, hidden_dim, q_dim, weights_.wo.group_size, stream);
+    bool oproj_done = false;
+    if (use_oproj_laneinput) {
+        oproj_done = kernels::w8a16_matmul_laneinput_permuted(
+            ws_->attn_buf_perm, weights_.wo.data, weights_.wo.scales, weights_.wo.data_t,
+            weights_.wo.scales_t, ws_->attn_output, batch, hidden_dim, q_dim,
+            weights_.wo.group_size, stream);
+    }
+    if (!oproj_done) {
+        kernels::w8a16_matmul_permuted(ws_->attn_buf, weights_.wo.data, weights_.wo.scales,
+                                       weights_.wo.data_t, weights_.wo.scales_t, ws_->attn_output,
+                                       batch, hidden_dim, q_dim, weights_.wo.group_size, stream);
+    }
     kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
                                  ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps, stream);
 

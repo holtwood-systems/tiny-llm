@@ -1,0 +1,24 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+    Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+1/9 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels .................   Passed    0.18 sec
+    Start  48: FFITest.PagedKVStrategyMatchesContiguous
+2/9 Test  #48: FFITest.PagedKVStrategyMatchesContiguous ..................................   Passed   35.82 sec
+    Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+3/9 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth .......   Passed    0.18 sec
+    Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+4/9 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ..................   Passed    0.18 sec
+    Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+5/9 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ...................   Passed    0.18 sec
+    Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+6/9 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph .....................   Passed   17.53 sec
+    Start 298: W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+7/9 Test #298: W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise ...   Passed    0.16 sec
+    Start 299: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+8/9 Test #299: W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise ......   Passed    0.20 sec
+    Start 301: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+9/9 Test #301: W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming .............   Passed    0.31 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Total Test time (real) =  54.74 sec

@@ -179,5 +179,18 @@ void attention_decode_paged_splitkv_batch_fused(
     int table_stride, float *partial_workspace, unsigned int *combine_counters, int num_splits,
     cudaStream_t stream = 0);
 
+// batch fused fan-in 的 dual-write 变体：standard output 语义不变；combine 同时把
+// 同一 half bit 按 o projection small-M laneinput 的 K 维置换布局写入
+// output_lane_permuted。该缓冲区按 [batch, num_q_heads*head_dim] 行主序解释。
+// 这只是纯布局副本，不改变 attention 算术；num_q_heads*head_dim 必须按 128 对齐，
+// 否则该入口防御性拒绝发射；output_lane_permuted 也不得与 standard output 混叠。
+// 调用方只在下游 laneinput fast path 可用时传入，其他场景使用上面的单写入口。
+void attention_decode_paged_splitkv_batch_fused_dualwrite(
+    const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_tables,
+    half *output, half *output_lane_permuted, float scale, int batch, int num_q_heads,
+    int num_kv_heads, int head_dim, const int *device_visible_tokens, int block_size,
+    int max_num_blocks, int table_len, int table_stride, float *partial_workspace,
+    unsigned int *combine_counters, int num_splits, cudaStream_t stream = 0);
+
 } // namespace kernels
 } // namespace tiny_llm
