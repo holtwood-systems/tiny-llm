@@ -1,0 +1,8 @@
+contig_b1 fused rmsnorm_us 154.738 total_us 1417.771
+contig_b1 nondual rmsnorm_us 131.375 total_us 1392.664
+contig_b8 fused rmsnorm_us 1216.033 total_us 9063.041
+contig_b8 nondual rmsnorm_us 1035.526 total_us 8883.999
+paged_b8 tile rmsnorm_us 121.702 total_us 1860.908
+paged_b8 nondual rmsnorm_us 122.249 total_us 1866.347
+paged_b4 tile rmsnorm_us 123.239 total_us 1555.475
+paged_b4 nondual rmsnorm_us 122.735 total_us 1554.023

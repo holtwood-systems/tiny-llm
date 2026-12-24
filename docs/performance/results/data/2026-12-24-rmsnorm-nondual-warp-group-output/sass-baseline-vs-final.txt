@@ -1,0 +1,5 @@
+base_functions 120 new_functions 120 common 120 missing_in_base 0 missing_in_new 0 mismatch 3
+all_common_equal False
+MISMATCH _ZN8tiny_llm7kernels14rmsnorm_kernelEPK6__halfS3_PS1_if 440 688
+MISMATCH _ZN8tiny_llm7kernels22rmsnorm_inplace_kernelEP6__halfPKS1_if 424 672
+MISMATCH _ZN8tiny_llm7kernels26add_rmsnorm_inplace_kernelEP6__halfPKS1_S4_S2_if 504 752

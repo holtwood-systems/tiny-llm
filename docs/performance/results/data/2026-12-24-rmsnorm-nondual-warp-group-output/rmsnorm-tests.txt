@@ -1,0 +1,27 @@
+Note: Google Test filter = RMSNormTest.*
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from RMSNormTest
+[ RUN      ] RMSNormTest.BasicCorrectness
+[       OK ] RMSNormTest.BasicCorrectness (187 ms)
+[ RUN      ] RMSNormTest.SmallHiddenDim
+[       OK ] RMSNormTest.SmallHiddenDim (0 ms)
+[ RUN      ] RMSNormTest.LargeHiddenDim
+[       OK ] RMSNormTest.LargeHiddenDim (0 ms)
+[ RUN      ] RMSNormTest.InPlaceVersion
+[       OK ] RMSNormTest.InPlaceVersion (0 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels
+[       OK ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels (1 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise (2 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming (0 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise (1 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming (0 ms)
+[----------] 9 tests from RMSNormTest (194 ms total)
+
+[----------] Global test environment tear-down
+[==========] 9 tests from 1 test suite ran. (194 ms total)
+[  PASSED  ] 9 tests.

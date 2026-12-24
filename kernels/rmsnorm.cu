@@ -52,12 +52,27 @@ __global__ void rmsnorm_kernel(const half *__restrict__ input, const half *__res
     }
     __syncthreads();
 
-    // Apply normalization and weight
-    for (int i = tid; i < hidden_dim; i += block_size) {
-        float val = __half2float(x[i]);
-        float w = __half2float(weight[i]);
-        float normalized = val * rms_inv * w;
-        y[i] = __float2half(normalized);
+    // Apply normalization and weight. For 128-aligned hidden_dim use the same
+    // warp-group output mapping as the dual-write kernels (4-element unrolled
+    // per lane); other shapes keep the original strided loop.
+    if ((hidden_dim % 128) == 0) {
+        const int ngroups = hidden_dim / 128;
+        for (int g = warp_id; g < ngroups; g += num_warps) {
+#pragma unroll
+            for (int j = 0; j < 4; ++j) {
+                const int i = g * 128 + lane + 32 * j;
+                float     val = __half2float(x[i]);
+                float     w = __half2float(weight[i]);
+                y[i] = __float2half(val * rms_inv * w);
+            }
+        }
+    } else {
+        for (int i = tid; i < hidden_dim; i += block_size) {
+            float val = __half2float(x[i]);
+            float w = __half2float(weight[i]);
+            float normalized = val * rms_inv * w;
+            y[i] = __float2half(normalized);
+        }
     }
 }
 
@@ -201,12 +216,26 @@ __global__ void rmsnorm_inplace_kernel(half *__restrict__ x, const half *__restr
     }
     __syncthreads();
 
-    // Apply normalization and weight in-place
-    for (int i = tid; i < hidden_dim; i += block_size) {
-        float val = __half2float(data[i]);
-        float w = __half2float(weight[i]);
-        float normalized = val * rms_inv * w;
-        data[i] = __float2half(normalized);
+    // Apply normalization and weight in-place with the same warp-group mapping
+    // for 128-aligned hidden_dim; other shapes keep the original strided loop.
+    if ((hidden_dim % 128) == 0) {
+        const int ngroups = hidden_dim / 128;
+        for (int g = warp_id; g < ngroups; g += num_warps) {
+#pragma unroll
+            for (int j = 0; j < 4; ++j) {
+                const int i = g * 128 + lane + 32 * j;
+                float     val = __half2float(data[i]);
+                float     w = __half2float(weight[i]);
+                data[i] = __float2half(val * rms_inv * w);
+            }
+        }
+    } else {
+        for (int i = tid; i < hidden_dim; i += block_size) {
+            float val = __half2float(data[i]);
+            float w = __half2float(weight[i]);
+            float normalized = val * rms_inv * w;
+            data[i] = __float2half(normalized);
+        }
     }
 }
 
@@ -270,10 +299,23 @@ __global__ void add_rmsnorm_inplace_kernel(half *__restrict__ x, const half *__r
     }
     __syncthreads();
 
-    for (int i = tid; i < hidden_dim; i += block_size) {
-        float val = __half2float(data[i]);
-        float w = __half2float(weight[i]);
-        y[i] = __float2half(val * rms_inv * w);
+    if ((hidden_dim % 128) == 0) {
+        const int ngroups = hidden_dim / 128;
+        for (int g = warp_id; g < ngroups; g += num_warps) {
+#pragma unroll
+            for (int j = 0; j < 4; ++j) {
+                const int i = g * 128 + lane + 32 * j;
+                float     val = __half2float(data[i]);
+                float     w = __half2float(weight[i]);
+                y[i] = __float2half(val * rms_inv * w);
+            }
+        }
+    } else {
+        for (int i = tid; i < hidden_dim; i += block_size) {
+            float val = __half2float(data[i]);
+            float w = __half2float(weight[i]);
+            y[i] = __float2half(val * rms_inv * w);
+        }
     }
 }
 

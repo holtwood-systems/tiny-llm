@@ -75,6 +75,9 @@ shared 中转抵消 scatter 写收益，因此否决。
   `rmsnorm`/`rmsnorm_inplace`/`add_rmsnorm_inplace` 非 dual-write kernel、prefill 与
   非 conforming shape 均不变，standard 输出仍是权威。
 
+后续非 dual 扩展：[non-dual RMSNorm warp-group output](./2026-12-24-rmsnorm-nondual-warp-group-output.md)
+把同一 warp-group 输出映射用于 continuous/prefill/fallback 使用的三个 non-dual kernel。
+
 验证记录：plain dual-write 在 hidden=896/256、add dual-write 在 hidden=896/256/128 上
 standard 与 permuted 输出均逐 bit 一致；空指针/alias/非128倍 hidden 拒绝路径保持通过。
 真实 Qwen fixture 下完整 ctest 0 failed out of 321（仅可选第二模型 fixture skip）；
