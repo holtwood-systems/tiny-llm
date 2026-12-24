@@ -648,48 +648,63 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
         rmsNorm(hidden_states, weights_.rms_att_weight, ws_->norm_output, batch, stream);
     }
     const half *x = ws_->norm_output;
-    bool        fused_qkv_done = false;
-    if (qkv_norm_perm_ready) {
-        fused_qkv_done =
-            tryFusedQKVLaneInputProjection(weights_, ws_->norm_output_perm, ws_->q_buf, ws_->k_buf,
-                                           ws_->v_buf, batch, q_dim, kv_dim, hidden_dim, stream);
-    }
-    if (!fused_qkv_done && !tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf,
-                                                  batch, q_dim, kv_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                                       weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
-                                       weights_.wq.group_size, stream);
-        kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                                       weights_.wk.scales_t, ws_->k_buf, batch, kv_dim, hidden_dim,
-                                       weights_.wk.group_size, stream);
-        kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                                       weights_.wv.scales_t, ws_->v_buf, batch, kv_dim, hidden_dim,
-                                       weights_.wv.group_size, stream);
-    }
     // Batch decode 的 epilogue 融合要求全量 Qwen2 attention bias 且块表行连续；
     // 否则保留 bias -> RoPE -> scatter 的原串行链（含逐行回退）。
     const bool use_fused_epilogue = weights_.wq_bias != nullptr && weights_.wk_bias != nullptr &&
                                     weights_.wv_bias != nullptr && contiguous_block_tables &&
                                     (config_.head_dim % 2) == 0;
-    if (use_fused_epilogue) {
-        kernels::qkv_bias_rope_scatter_batch(
-            ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
-            weights_.wv_bias, rope_cos, rope_sin, batch, d_rope_positions, k_pool_layer,
-            v_pool_layer, kv0.block_table, kv0.max_num_blocks, config_.num_heads,
-            config_.num_kv_heads, config_.head_dim, kv0.block_size, kv0.max_num_blocks, stream);
-    } else {
-        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim, stream);
-        // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
-        kernels::apply_rope_inplace_per_token_positions(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin,
-                                                        batch, d_rope_positions, config_.num_heads,
-                                                        config_.num_kv_heads, config_.head_dim,
-                                                        stream);
+    bool fused_qkv_epilogue_done = false;
+    if (qkv_norm_perm_ready && use_fused_epilogue &&
+        weights_.wq.group_size == weights_.wk.group_size &&
+        weights_.wq.group_size == weights_.wv.group_size) {
+        fused_qkv_epilogue_done = kernels::fused_qkv_projection_rope_scatter_batch(
+            ws_->norm_output_perm, weights_.wq.data_t, weights_.wq.scales_t, weights_.wk.data_t,
+            weights_.wk.scales_t, weights_.wv.data_t, weights_.wv.scales_t, weights_.wq_bias,
+            weights_.wk_bias, weights_.wv_bias, rope_cos, rope_sin, d_rope_positions, ws_->q_buf,
+            k_pool_layer, v_pool_layer, kv0.block_table, kv0.max_num_blocks, config_.num_heads,
+            config_.num_kv_heads, config_.head_dim, kv0.block_size, kv0.max_num_blocks, batch,
+            hidden_dim, weights_.wq.group_size, stream);
+    }
+    if (!fused_qkv_epilogue_done) {
+        bool fused_qkv_done = false;
+        if (qkv_norm_perm_ready) {
+            fused_qkv_done = tryFusedQKVLaneInputProjection(
+                weights_, ws_->norm_output_perm, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
+                kv_dim, hidden_dim, stream);
+        }
+        if (!fused_qkv_done &&
+            !tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
+                                   kv_dim, hidden_dim, stream)) {
+            kernels::w8a16_matmul_permuted(
+                x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t, weights_.wq.scales_t,
+                ws_->q_buf, batch, q_dim, hidden_dim, weights_.wq.group_size, stream);
+            kernels::w8a16_matmul_permuted(
+                x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t, weights_.wk.scales_t,
+                ws_->k_buf, batch, kv_dim, hidden_dim, weights_.wk.group_size, stream);
+            kernels::w8a16_matmul_permuted(
+                x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t, weights_.wv.scales_t,
+                ws_->v_buf, batch, kv_dim, hidden_dim, weights_.wv.group_size, stream);
+        }
+        if (use_fused_epilogue) {
+            kernels::qkv_bias_rope_scatter_batch(
+                ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
+                weights_.wv_bias, rope_cos, rope_sin, batch, d_rope_positions, k_pool_layer,
+                v_pool_layer, kv0.block_table, kv0.max_num_blocks, config_.num_heads,
+                config_.num_kv_heads, config_.head_dim, kv0.block_size, kv0.max_num_blocks, stream);
+        } else {
+            addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim, kv_dim,
+                         stream);
+            // RoPE：逐 token 绝对位置（device int[batch]），一次调用覆盖全部行。
+            kernels::apply_rope_inplace_per_token_positions(
+                ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, batch, d_rope_positions,
+                config_.num_heads, config_.num_kv_heads, config_.head_dim, stream);
 
-        if (contiguous_block_tables) {
-            kernels::paged_scatter_blocks_kv_batch_dev(
-                ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer, kv0.block_table, batch,
-                kv0.max_num_blocks, d_rope_positions, kv0.block_size, kv_dim, kv0.max_num_blocks,
-                stream);
+            if (contiguous_block_tables) {
+                kernels::paged_scatter_blocks_kv_batch_dev(
+                    ws_->k_buf, k_pool_layer, ws_->v_buf, v_pool_layer, kv0.block_table, batch,
+                    kv0.max_num_blocks, d_rope_positions, kv0.block_size, kv_dim,
+                    kv0.max_num_blocks, stream);
+            }
         }
     }
 

@@ -60,3 +60,6 @@ group_size%128==0、permuted 权重/scale 与 bias/RoPE/device positions 齐全�
   compute-sanitizer 58 tests memcheck0/racecheck0。
 - 仅覆盖 continuous M=1；paged batch/prefill/multi-token/其他 arch/非 permuted/group_size
   不一致均回退原链；收益只绑定当前 GPU/模型/workload/nvcc 13.3。
+
+后续 paged batch M4/8 同型融合见
+[paged batch fused QKV+RoPE scatter](./2026-12-24-paged-batch-fused-qkv-rope-scatter.md)。

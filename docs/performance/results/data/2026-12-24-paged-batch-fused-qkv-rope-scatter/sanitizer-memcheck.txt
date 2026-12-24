@@ -1,0 +1,145 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = QkvFusedAppendTest.*:QkvEpilogueTest.*:ContiguousSplitKvDispatchTest.*:RMSNormTest.*:W8A16MatMulTest.*
+[==========] Running 59 tests from 5 test suites.
+[----------] Global test environment set-up.
+[----------] 6 tests from ContiguousSplitKvDispatchTest
+[ RUN      ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials (301 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials (46 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+[       OK ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial (37 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 14:31:59.695] [error] [410785] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 14:31:59.703] [error] [410785] attention: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 14:31:59.711] [error] [410785] attention: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 14:31:59.719] [error] [410785] attention: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly (32 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (18 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill (15 ms)
+[----------] 6 tests from ContiguousSplitKvDispatchTest (451 ms total)
+
+[----------] 9 tests from RMSNormTest
+[ RUN      ] RMSNormTest.BasicCorrectness
+[       OK ] RMSNormTest.BasicCorrectness (0 ms)
+[ RUN      ] RMSNormTest.SmallHiddenDim
+[       OK ] RMSNormTest.SmallHiddenDim (0 ms)
+[ RUN      ] RMSNormTest.LargeHiddenDim
+[       OK ] RMSNormTest.LargeHiddenDim (0 ms)
+[ RUN      ] RMSNormTest.InPlaceVersion
+[       OK ] RMSNormTest.InPlaceVersion (0 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels
+[       OK ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels (1 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise (3 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming (0 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise (2 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming (0 ms)
+[----------] 9 tests from RMSNormTest (10 ms total)
+
+[----------] 3 tests from QkvEpilogueTest
+[ RUN      ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise (2 ms)
+[ RUN      ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise (2 ms)
+[ RUN      ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+[       OK ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise (2 ms)
+[----------] 3 tests from QkvEpilogueTest (6 ms total)
+
+[----------] 2 tests from QkvFusedAppendTest
+[ RUN      ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise
+[       OK ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise (3 ms)
+[ RUN      ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise
+[       OK ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise (6 ms)
+[----------] 2 tests from QkvFusedAppendTest (9 ms total)
+
+[----------] 39 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.SmallMatrixCorrectness
+[       OK ] W8A16MatMulTest.SmallMatrixCorrectness (2 ms)
+[ RUN      ] W8A16MatMulTest.EdgeCaseM1
+[       OK ] W8A16MatMulTest.EdgeCaseM1 (1 ms)
+[ RUN      ] W8A16MatMulTest.EdgeCaseN1
+[       OK ] W8A16MatMulTest.EdgeCaseN1 (1 ms)
+[ RUN      ] W8A16MatMulTest.NonAlignedDimensions
+[       OK ] W8A16MatMulTest.NonAlignedDimensions (1 ms)
+[ RUN      ] W8A16MatMulTest.LargeMatrixTiledMatchesReference
+[       OK ] W8A16MatMulTest.LargeMatrixTiledMatchesReference (5 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulM1MatchesReference
+[       OK ] W8A16MatMulTest.Fp16MatmulM1MatchesReference (2 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulM4FallsBackToReference
+[       OK ] W8A16MatMulTest.Fp16MatmulM4FallsBackToReference (1 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference
+[       OK ] W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference (2 ms)
+[ RUN      ] W8A16MatMulTest.TransposedFastPathMatchesCpuReference
+[       OK ] W8A16MatMulTest.TransposedFastPathMatchesCpuReference (29 ms)
+[ RUN      ] W8A16MatMulTest.SmallMTransposedMatchesCpuReference
+[       OK ] W8A16MatMulTest.SmallMTransposedMatchesCpuReference (456 ms)
+[ RUN      ] W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries
+[       OK ] W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries (6 ms)
+[ RUN      ] W8A16MatMulTest.SmallMNonTemplateMValuesFallBack
+[       OK ] W8A16MatMulTest.SmallMNonTemplateMValuesFallBack (154 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical (32 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM
+[       OK ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM (0 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputM1ArchGate
+[       OK ] W8A16MatMulTest.FusedSharedInputM1ArchGate (0 ms)
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical (14 ms)
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.SmallMZeroAndExtremeInputs
+[       OK ] W8A16MatMulTest.SmallMZeroAndExtremeInputs (1 ms)
+[ RUN      ] W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers
+[       OK ] W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers (1 ms)
+[ RUN      ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows
+[       OK ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows (12 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise (13 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed
+[       OK ] W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed (2 ms)
+[ RUN      ] W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch
+[       OK ] W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch (130 ms)
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise (90 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise (31 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise (50 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise (68 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.PermutedEntryNonConformingFallsBack
+[       OK ] W8A16MatMulTest.PermutedEntryNonConformingFallsBack (0 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted
+[       OK ] W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise (165 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise (163 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise (171 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise (94 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming (0 ms)
+[----------] 39 tests from W8A16MatMulTest (1716 ms total)
+
+[----------] Global test environment tear-down
+[==========] 59 tests from 5 test suites ran. (2194 ms total)
+[  PASSED  ] 59 tests.
+========= ERROR SUMMARY: 0 errors

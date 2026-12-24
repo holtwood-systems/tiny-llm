@@ -2305,6 +2305,159 @@ TEST(QkvFusedAppendTest, MatchesProjectionAndAppendChainBitwise) {
         d_append_pos.data(), num_q_heads, num_kv_heads, head_dim + 1, K, group_size));
 }
 
+TEST(QkvFusedAppendTest, PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    cudaSetDevice(0);
+
+    auto random_int8 = [](int n, unsigned seed) {
+        std::mt19937                       gen(seed);
+        std::uniform_int_distribution<int> dist(-127, 127);
+        std::vector<int8_t>                v(n);
+        for (auto &x : v)
+            x = static_cast<int8_t>(dist(gen));
+        return v;
+    };
+    auto random_fp16_scaled = [](int n, unsigned seed, float scale) {
+        std::mt19937                          gen(seed);
+        std::uniform_real_distribution<float> dist(-scale, scale);
+        std::vector<half>                     v(n);
+        for (auto &x : v)
+            x = __float2half(dist(gen));
+        return v;
+    };
+
+    for (const auto &cfg : {std::pair<int, int>{4, 128}, std::pair<int, int>{8, 896}}) {
+        const int M = cfg.first;
+        const int K = cfg.second;
+        const int num_q_heads = 2;
+        const int num_kv_heads = 1;
+        const int head_dim = 32;
+        const int half_d = head_dim / 2;
+        const int group_size = 128;
+        const int scale_rows = (K + group_size - 1) / group_size;
+        const int q_cols = num_q_heads * head_dim;
+        const int kv_cols = num_kv_heads * head_dim;
+        const int block_size = 4;
+        const int max_num_blocks = 8;
+        const int table_stride = 8;
+        const int max_seq = 32;
+        const int pool_n = max_num_blocks * block_size * kv_cols;
+
+        const auto q_w = random_int8(K * q_cols, 401 + M);
+        const auto k_w = random_int8(K * kv_cols, 409 + M);
+        const auto v_w = random_int8(K * kv_cols, 419 + M);
+        const auto q_s = random_fp16_scaled(q_cols * scale_rows, 421 + M, 0.05f);
+        const auto k_s = random_fp16_scaled(kv_cols * scale_rows, 431 + M, 0.05f);
+        const auto v_s = random_fp16_scaled(kv_cols * scale_rows, 433 + M, 0.05f);
+        const auto input = random_fp16_scaled(M * K, 439 + M, 0.5f);
+        const auto q_bias = random_fp16_scaled(q_cols, 443 + M, 0.2f);
+        const auto k_bias = random_fp16_scaled(kv_cols, 449 + M, 0.2f);
+        const auto v_bias = random_fp16_scaled(kv_cols, 457 + M, 0.2f);
+        const auto cos_cache = random_fp16_scaled(0, 0, 1.0f); // unused sentinel
+        (void)cos_cache;
+        std::vector<float> cos_f(static_cast<size_t>(max_seq) * half_d);
+        std::vector<float> sin_f(static_cast<size_t>(max_seq) * half_d);
+        for (int pos = 0; pos < max_seq; ++pos) {
+            for (int d = 0; d < half_d; ++d) {
+                const float freq = 1.0f / std::pow(10000.0f, (2.0f * d) / head_dim);
+                cos_f[static_cast<size_t>(pos) * half_d + d] = std::cos(pos * freq);
+                sin_f[static_cast<size_t>(pos) * half_d + d] = std::sin(pos * freq);
+            }
+        }
+        std::vector<half> input_p(input.size());
+        for (int m = 0; m < M; ++m)
+            for (int k = 0; k < K; ++k) {
+                const size_t r = static_cast<size_t>(k);
+                const size_t pos =
+                    (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+                input_p[static_cast<size_t>(m) * K + pos] = input[static_cast<size_t>(m) * K + k];
+            }
+
+        DeviceBuffer<int8_t> d_q_w(K * q_cols), d_k_w(K * kv_cols), d_v_w(K * kv_cols);
+        DeviceBuffer<int8_t> d_q_wp(K * q_cols), d_k_wp(K * kv_cols), d_v_wp(K * kv_cols);
+        DeviceBuffer<half>   d_q_s(q_cols * scale_rows), d_k_s(kv_cols * scale_rows),
+            d_v_s(kv_cols * scale_rows);
+        DeviceBuffer<half> d_q_st(q_cols * scale_rows), d_k_st(kv_cols * scale_rows),
+            d_v_st(kv_cols * scale_rows);
+        d_q_w.copyFromHost(q_w.data(), q_w.size());
+        d_k_w.copyFromHost(k_w.data(), k_w.size());
+        d_v_w.copyFromHost(v_w.data(), v_w.size());
+        d_q_s.copyFromHost(q_s.data(), q_s.size());
+        d_k_s.copyFromHost(k_s.data(), k_s.size());
+        d_v_s.copyFromHost(v_s.data(), v_s.size());
+        kernels::transpose_int8_permuted(d_q_w.data(), d_q_wp.data(), K, q_cols);
+        kernels::transpose_int8_permuted(d_k_w.data(), d_k_wp.data(), K, kv_cols);
+        kernels::transpose_int8_permuted(d_v_w.data(), d_v_wp.data(), K, kv_cols);
+        kernels::transpose_scales(d_q_s.data(), d_q_st.data(), scale_rows, q_cols);
+        kernels::transpose_scales(d_k_s.data(), d_k_st.data(), scale_rows, kv_cols);
+        kernels::transpose_scales(d_v_s.data(), d_v_st.data(), scale_rows, kv_cols);
+
+        std::vector<int> positions(M);
+        std::vector<int> block_tables(static_cast<size_t>(M) * table_stride);
+        for (int m = 0; m < M; ++m) {
+            positions[m] = 1 + 3 * m;
+            for (int b = 0; b < table_stride; ++b) {
+                block_tables[static_cast<size_t>(m) * table_stride + b] =
+                    (m * table_stride + b) % max_num_blocks;
+            }
+        }
+        block_tables[static_cast<size_t>(M - 1) * table_stride + positions[M - 1] / block_size] =
+            -1;
+        block_tables[0] = max_num_blocks;
+
+        DeviceBuffer<half> d_input_p(M * K), d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
+        DeviceBuffer<float> d_cos(cos_f.size()), d_sin(sin_f.size());
+        DeviceBuffer<int>   d_positions(M), d_tables(block_tables.size());
+        d_input_p.copyFromHost(input_p.data(), input_p.size());
+        d_q_bias.copyFromHost(q_bias.data(), q_bias.size());
+        d_k_bias.copyFromHost(k_bias.data(), k_bias.size());
+        d_v_bias.copyFromHost(v_bias.data(), v_bias.size());
+        d_cos.copyFromHost(cos_f.data(), cos_f.size());
+        d_sin.copyFromHost(sin_f.data(), sin_f.size());
+        d_positions.copyFromHost(positions.data(), positions.size());
+        d_tables.copyFromHost(block_tables.data(), block_tables.size());
+
+        DeviceBuffer<half> q_ref(M * q_cols), k_ref(M * kv_cols), v_ref(M * kv_cols),
+            q_fused(M * q_cols), pool_k_ref(pool_n), pool_v_ref(pool_n), pool_k_fused(pool_n),
+            pool_v_fused(pool_n);
+        cudaMemset(pool_k_ref.data(), 0, pool_n * sizeof(half));
+        cudaMemset(pool_v_ref.data(), 0, pool_n * sizeof(half));
+        cudaMemset(pool_k_fused.data(), 0, pool_n * sizeof(half));
+        cudaMemset(pool_v_fused.data(), 0, pool_n * sizeof(half));
+
+        ASSERT_TRUE(kernels::w8a16_matmul3_same_input_laneinput_permuted(
+            d_input_p.data(), d_q_wp.data(), d_q_st.data(), q_ref.data(), q_cols, d_k_wp.data(),
+            d_k_st.data(), k_ref.data(), kv_cols, d_v_wp.data(), d_v_st.data(), v_ref.data(),
+            kv_cols, M, K, group_size));
+        kernels::qkv_bias_rope_scatter_batch(
+            q_ref.data(), d_q_bias.data(), k_ref.data(), d_k_bias.data(), v_ref.data(),
+            d_v_bias.data(), d_cos.data(), d_sin.data(), M, d_positions.data(), pool_k_ref.data(),
+            pool_v_ref.data(), d_tables.data(), table_stride, num_q_heads, num_kv_heads, head_dim,
+            block_size, max_num_blocks);
+        ASSERT_TRUE(kernels::fused_qkv_projection_rope_scatter_batch(
+            d_input_p.data(), d_q_wp.data(), d_q_st.data(), d_k_wp.data(), d_k_st.data(),
+            d_v_wp.data(), d_v_st.data(), d_q_bias.data(), d_k_bias.data(), d_v_bias.data(),
+            d_cos.data(), d_sin.data(), d_positions.data(), q_fused.data(), pool_k_fused.data(),
+            pool_v_fused.data(), d_tables.data(), table_stride, num_q_heads, num_kv_heads, head_dim,
+            block_size, max_num_blocks, M, K, group_size));
+        cudaDeviceSynchronize();
+        ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+        std::vector<half> qr(M * q_cols), qf(M * q_cols), kr(pool_n), kf(pool_n), vr(pool_n),
+            vf(pool_n);
+        q_ref.copyToHost(qr.data(), qr.size());
+        q_fused.copyToHost(qf.data(), qf.size());
+        pool_k_ref.copyToHost(kr.data(), kr.size());
+        pool_k_fused.copyToHost(kf.data(), kf.size());
+        pool_v_ref.copyToHost(vr.data(), vr.size());
+        pool_v_fused.copyToHost(vf.data(), vf.size());
+        cudaDeviceSynchronize();
+        expectHalfBitsEqual(qr, qf, "paged fused qkv q");
+        expectHalfBitsEqual(kr, kf, "paged fused qkv pool_k");
+        expectHalfBitsEqual(vr, vf, "paged fused qkv pool_v");
+    }
+}
+
 TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     const int              block_size = 16, chunk_dim = 128, visible_tokens = 17, pool_blocks = 8;

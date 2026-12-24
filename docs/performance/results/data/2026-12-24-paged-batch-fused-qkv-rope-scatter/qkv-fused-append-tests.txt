@@ -1,0 +1,13 @@
+Note: Google Test filter = QkvFusedAppendTest.*
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from QkvFusedAppendTest
+[ RUN      ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise
+[       OK ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise (175 ms)
+[ RUN      ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise
+[       OK ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise (2 ms)
+[----------] 2 tests from QkvFusedAppendTest (177 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (177 ms total)
+[  PASSED  ] 2 tests.

@@ -1,0 +1,4 @@
+B 8 base total_us 1854.24 kernels 199.0 qkv_kernel_us 131.99 epilogue_us 40.11
+B 8 fused total_us 1827.61 kernels 175.0 qkv_kernel_us 138.0 epilogue_us 0.0
+B 4 base total_us 1552.57 kernels 198.0 qkv_kernel_us 116.81 epilogue_us 39.98
+B 4 fused total_us 1520.69 kernels 174.0 qkv_kernel_us 124.46 epilogue_us 0.0
