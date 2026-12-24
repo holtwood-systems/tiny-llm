@@ -1,0 +1,30 @@
+B=8
+category,base_us,fused_us,delta_us,base_count,fused_count
+gate/up laneinput epilogue,445.668,445.360,-0.309,24,24
+attention batch splitkv,424.979,425.294,+0.315,24,24
+down pairinput residual,401.764,0.000,-401.764,24,0
+LM head laneinput,328.359,328.251,-0.108,1,1
+down pairinput splitM2,0.000,294.984,+294.984,0,24
+oproj laneinput,141.805,0.000,-141.805,24,0
+QKV laneinput,131.963,131.748,-0.215,24,24
+oproj splitM2,0.000,105.107,+105.107,0,24
+FFN RMSNorm dualwrite,83.677,85.281,+1.604,24,24
+attention RMSNorm dualwrite,69.373,69.379,+0.006,24,24
+other,57.280,58.194,+0.914,29,29
+LM head input pack,1.344,1.344,+0.000,1,1
+TOTAL_DEVICE_SUM,2087.908,1946.353,-141.555,-6.78%
+KERNEL_COUNT,199,199
+B=4
+category,base_us,fused_us,delta_us,base_count,fused_count
+gate/up laneinput epilogue,340.854,341.826,+0.972,24,24
+LM head standard,324.279,324.282,+0.002,1,1
+down pairinput residual,308.549,0.000,-308.549,24,0
+attention batch splitkv,251.392,251.708,+0.316,24,24
+down pairinput splitM2,0.000,246.026,+246.026,0,24
+QKV laneinput,117.215,117.184,-0.030,24,24
+oproj laneinput,98.436,98.394,-0.042,24,24
+FFN RMSNorm dualwrite,82.454,82.516,+0.062,24,24
+attention RMSNorm dualwrite,69.527,69.837,+0.310,24,24
+other,56.298,56.583,+0.285,29,29
+TOTAL_DEVICE_SUM,1650.370,1588.246,-62.124,-3.76%
+KERNEL_COUNT,198,198

@@ -160,6 +160,7 @@ bool w8a16_matmul_permuted_residual(const half *__restrict__ input,    // [M, K]
 // lane-permuted input non-residual 变体：数值语义与 w8a16_matmul_permuted
 // small-M fast path 完全相同，只是 input 已为 lane-permuted 布局。启用边界与
 // residual 变体相同（cc 12.x、M∈{4,8}、K%128==0、group_size%128==0）；
+// M=8 使用 split-M2（每列两 warp 各算 4 行）提高低 N 并行度，M=4 保留单 warp 路径；
 // 不支持时返回 false，调用方必须回退 standard input。
 bool w8a16_matmul_laneinput_permuted(const half *__restrict__ input_p, // [M, K] FP16，lane-permuted
                                      const int8_t *__restrict__ weight, // [K, N] INT8
@@ -185,8 +186,9 @@ bool w8a16_matmul_laneinput_permuted_residual(
 
 // pair-wide input residual 变体：数值语义与 laneinput/standard residual 完全相同；
 // input_pw 必须为 256-k pair-wide 布局。差异只是每行每 256-k pair 用一次 16-byte
-// load 取得同一 lane 的 8 个 activation。仅在 cc 12.x、M∈{4,8}、K%256==0 且
-// group_size%128==0 时启用；K%128==0 但不能整 pair 的形状由调用方回退 laneinput。
+// load 取得同一 lane 的 8 个 activation。M=4/8 均使用 split-M2（每列两 warp 各算
+// M/2 行）提高低 N 并行度，逐行 bitwise 契约不变。仅在 cc 12.x、M∈{4,8}、K%256==0
+// 且 group_size%128==0 时启用；K%128==0 但不能整 pair 的形状由调用方回退 laneinput。
 bool w8a16_matmul_pairinput_permuted_residual(
     const half *__restrict__ input_pw,   // [M, K] FP16，pair-wide permuted
     const int8_t *__restrict__ weight,   // [K, N] INT8

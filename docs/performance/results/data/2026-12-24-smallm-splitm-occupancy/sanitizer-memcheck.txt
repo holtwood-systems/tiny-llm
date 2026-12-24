@@ -1,0 +1,26 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.Fp16LaneInputSmallM*:W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise:W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise:ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise:W8A16MatMulTest.GateUpSiluEpiloguePairWrite*
+[==========] Running 6 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from ExecutionCommonTest
+[ RUN      ] ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+[       OK ] ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise (211 ms)
+[----------] 1 test from ExecutionCommonTest (211 ms total)
+
+[----------] 5 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise (13 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise (32 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise (70 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise (178 ms)
+[----------] 5 tests from W8A16MatMulTest (295 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 2 test suites ran. (506 ms total)
+[  PASSED  ] 6 tests.
+========= ERROR SUMMARY: 0 errors

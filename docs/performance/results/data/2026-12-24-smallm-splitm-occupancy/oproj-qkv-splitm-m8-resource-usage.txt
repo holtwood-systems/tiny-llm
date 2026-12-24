@@ -1,0 +1,11 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z22qkv_lane_splitm_kernelILi4ELi2EEvPK6__half4Ops3iiii' for 'sm_120'
+ptxas info    : Function properties for _Z22qkv_lane_splitm_kernelILi4ELi2EEvPK6__half4Ops3iiii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 48 registers, used 0 barriers
+ptxas info    : Compile time = 10.456 ms
+ptxas info    : Compiling entry function '_Z24oproj_lane_splitm_kernelILi4ELi2EEvPK6__halfPKaS2_PS0_iiii' for 'sm_120'
+ptxas info    : Function properties for _Z24oproj_lane_splitm_kernelILi4ELi2EEvPK6__halfPKaS2_PS0_iiii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers
+ptxas info    : Compile time = 9.174 ms

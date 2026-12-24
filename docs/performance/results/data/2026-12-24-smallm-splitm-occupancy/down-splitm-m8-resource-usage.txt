@@ -1,0 +1,11 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function '_Z23down_pair_splitm_kernelILi2ELi4EEvPK6__halfPKaS2_PS0_iiii' for 'sm_120'
+ptxas info    : Function properties for _Z23down_pair_splitm_kernelILi2ELi4EEvPK6__halfPKaS2_PS0_iiii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 40 registers, used 0 barriers
+ptxas info    : Compile time = 9.530 ms
+ptxas info    : Compiling entry function '_Z23down_pair_splitm_kernelILi4ELi2EEvPK6__halfPKaS2_PS0_iiii' for 'sm_120'
+ptxas info    : Function properties for _Z23down_pair_splitm_kernelILi4ELi2EEvPK6__halfPKaS2_PS0_iiii
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 43 registers, used 0 barriers
+ptxas info    : Compile time = 11.995 ms

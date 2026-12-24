@@ -1483,6 +1483,10 @@ TEST_F(W8A16MatMulTest, LaneInputPermutedNonResidualMatchesStandardChainBitwise)
     }
     expectLaneInputNonResidualBitwiseMatches(8, 512, 256, 128);
     expectLaneInputNonResidualBitwiseMatches(4, 896, 896, 256);
+    // split-M2 grid=ceil(N/2) 的奇数 N 尾部列保护；N>1024 走原一 warp 一列 fallback。
+    expectLaneInputNonResidualBitwiseMatches(8, 513, 896, 128);
+    expectLaneInputNonResidualBitwiseMatches(4, 513, 896, 128);
+    expectLaneInputNonResidualBitwiseMatches(8, 2049, 896, 128);
 }
 
 TEST_F(W8A16MatMulTest, LaneInputPermutedResidualMatchesStandardChainBitwise) {
@@ -1515,6 +1519,15 @@ TEST_F(W8A16MatMulTest, PairInputPermutedResidualMatchesStandardChainBitwise) {
     expectPermutedResidualBitwiseMatches(8, 512, 512, 128, /*lane_input=*/false,
                                          /*pair_input=*/true);
     expectPermutedResidualBitwiseMatches(4, 896, 1024, 256, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+    // split-M2 grid=ceil(N/2) 的奇数 N 尾部列保护；N>1024 走原一 warp 一列 fallback。
+    expectPermutedResidualBitwiseMatches(8, 513, 512, 128, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+    expectPermutedResidualBitwiseMatches(4, 513, 512, 128, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+    expectPermutedResidualBitwiseMatches(8, 2049, 512, 128, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+    expectPermutedResidualBitwiseMatches(4, 2049, 512, 128, /*lane_input=*/false,
                                          /*pair_input=*/true);
 }
 

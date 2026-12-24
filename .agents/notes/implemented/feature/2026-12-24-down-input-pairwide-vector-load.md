@@ -53,6 +53,10 @@ pair-wide input layout：
 实现与测量证据见
 [RTX 5070 Ti down input pair-wide 向量读取报告](../../../../docs/performance/results/2026-12-24-rtx5070ti-down-input-pairwide-vector-load.md)。
 
+后续几何变更：[small-M split-M2 warp occupancy](./2026-12-24-smallm-splitm-occupancy.md)
+在 `N<=1024` 把 M=4/8 down pairinput residual 改为一列两 warp、每 warp 算一半行，
+逐行 lane-k/累加/归约/residual 契约不变；`N>1024` 保留本笔记原 kernel。
+
 ## Alternatives considered
 
 - **每 warp 处理多个 output 列以复用 input** — 最强理由是能同时减少 input load

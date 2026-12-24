@@ -1,0 +1,6 @@
+verify,split2,bad_bits,0
+verify,split4,bad_bits,0
+baseline,median_ms,0.389696,min,0.386912,max,0.391136
+split2_b4,median_ms,0.352928,min,0.349696,max,0.369728
+split4_b4,median_ms,0.440128,min,0.433600,max,0.445984
+split2_b8,median_ms,0.356960,min,0.354208,max,0.378016

@@ -1,0 +1,4 @@
+verify,oproj_split2,bad_bits,0
+oproj,lane_ms,0.066048,split2_ms,0.067104,ratio,0.9843
+verify,qkv_split2,bad_q,0,bad_k,0,bad_v,0
+qkv,lane_ms,0.085472,split2_ms,0.088064,ratio,0.9706

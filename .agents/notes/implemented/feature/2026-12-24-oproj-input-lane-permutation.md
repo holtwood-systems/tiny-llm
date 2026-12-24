@@ -43,6 +43,10 @@ path 使用 attention output 双写 + non-residual laneinput GEMV：
 实现与测量证据见
 [RTX 5070 Ti o projection input lane-permutation 报告](../../../../docs/performance/results/2026-12-24-rtx5070ti-oproj-input-lane-permutation.md)。
 
+后续几何变更：[small-M split-M2 warp occupancy](./2026-12-24-smallm-splitm-occupancy.md)
+在 M=8 且 `N<=1024` 把 oproj laneinput 改为一列两 warp、每 warp 算 4 行；M=4 与
+`N>1024` 保留本笔记原 kernel，逐行数值契约不变。
+
 ## Alternatives considered
 
 - **独立 pack `attn_buf` 后调用 laneinput GEMV** — 最强理由是实现最小、完全复用 down
