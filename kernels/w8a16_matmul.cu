@@ -1861,9 +1861,9 @@ static bool launchGateUpSiluLaneInputPermuted(const half *input_p, const int8_t 
         return false;
     }
 
-    constexpr int WARPS_PER_BLOCK = 4;
-    dim3          block(WARPS_PER_BLOCK * 32);
-    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    const int warps_per_block = (M == 4) ? 2 : 4;
+    dim3      block(warps_per_block * 32);
+    dim3      grid((N + warps_per_block - 1) / warps_per_block);
     switch (M) {
     case 4:
         return launchGateUpSiluLaneInputPermutedKernel<4>(

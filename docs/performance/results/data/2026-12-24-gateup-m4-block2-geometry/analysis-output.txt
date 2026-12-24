@@ -1,0 +1,4 @@
+B 8 s5default gateup_us 448.67 total_us 1797.3
+B 8 gateupb2scoped gateup_us 450.06 total_us 1803.66
+B 4 s5default gateup_us 347.82 total_us 1532.63
+B 4 gateupb2scoped gateup_us 341.91 total_us 1522.85
