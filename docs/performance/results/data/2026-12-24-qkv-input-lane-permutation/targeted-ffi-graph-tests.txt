@@ -1,0 +1,26 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build
+Test project /home/shane/github/holtwood-system/tiny-llm/build
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 1/10 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels .............   Passed    0.19 sec
+      Start  43: FFITest.PagedKVStrategyMatchesContiguous
+ 2/10 Test  #43: FFITest.PagedKVStrategyMatchesContiguous ..............................   Passed   35.36 sec
+      Start  47: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+ 3/10 Test  #47: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ...   Passed    0.18 sec
+      Start  55: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+ 4/10 Test  #55: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ..............   Passed    0.18 sec
+      Start  58: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+ 5/10 Test  #58: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ...............   Passed    0.16 sec
+      Start 119: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+ 6/10 Test #119: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph .................   Passed   17.93 sec
+      Start 141: RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+ 7/10 Test #141: RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise ....   Passed    0.17 sec
+      Start 142: RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming
+ 8/10 Test #142: RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming .................   Passed    0.14 sec
+      Start 291: W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical
+ 9/10 Test #291: W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical ...................   Passed    0.16 sec
+      Start 292: W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming
+10/10 Test #292: W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming .................   Passed    0.14 sec
+
+100% tests passed, 0 tests failed out of 10
+
+Total Test time (real) =  54.61 sec

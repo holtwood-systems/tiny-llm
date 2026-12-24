@@ -856,6 +856,83 @@ __global__ void w8a16_matmul_smallm_fused_permuted_kernel(const half *__restrict
     }
 }
 
+// laneinput fused small-M variant. input_p is already in the same lane
+// permutation used by the permuted weight columns, so each lane reads its four
+// activations in a 128-k group with one 8-byte load. Operand selection, flat
+// column mapping, lane-k subsets, ascending j accumulation, warp reduction,
+// and final half rounding are unchanged from the standard-input fused kernel.
+template <int MVAL, int COUNT>
+__global__ void
+w8a16_matmul_smallm_fused_laneinput_permuted_kernel(const half *__restrict__ input_p,
+                                                    W8A16SmallMOperands<COUNT> operands,
+                                                    int total_n, int K, int group_size) {
+    const int warps_per_block = blockDim.x / 32;
+    const int flat_col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (flat_col >= total_n) return;
+
+    int           base = 0;
+    int           col = 0;
+    int           out_n = 0;
+    const int8_t *weight_p = nullptr;
+    const half   *scales_t = nullptr;
+    half         *output = nullptr;
+#pragma unroll
+    for (int part = 0; part < COUNT; ++part) {
+        const int part_end = base + operands.ops[part].N;
+        if (flat_col < part_end && output == nullptr) {
+            col = flat_col - base;
+            out_n = operands.ops[part].N;
+            weight_p = operands.ops[part].weight_t;
+            scales_t = operands.ops[part].scales_t;
+            output = operands.ops[part].output;
+        }
+        base = part_end;
+    }
+    if (output == nullptr) return;
+
+    const int lane = threadIdx.x & 31;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    float     acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m)
+        acc[m] = 0.0f;
+
+    const uint32_t *wrow = reinterpret_cast<const uint32_t *>(weight_p + (size_t)col * K);
+    const half     *srow = scales_t + (size_t)col * scale_rows;
+    const int       ngroups = K / 128;
+
+    for (int g = 0; g < ngroups; ++g) {
+        const uint32_t wq = wrow[(size_t)g * 32 + lane];
+        const float    s = __half2float(srow[(128 * g) / group_size]);
+        float          wf[4];
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            wf[j] = static_cast<float>(static_cast<int8_t>((wq >> (8 * j)) & 0xff)) * s;
+        }
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) {
+            const half *xbase = input_p + (size_t)m * K + 128 * g + 4 * lane;
+            const uint2 xv = *reinterpret_cast<const uint2 *>(xbase);
+            const half2 x01 = *reinterpret_cast<const half2 *>(&xv.x);
+            const half2 x23 = *reinterpret_cast<const half2 *>(&xv.y);
+            const float x0 = __half2float(x01.x);
+            const float x1 = __half2float(x01.y);
+            const float x2 = __half2float(x23.x);
+            const float x3 = __half2float(x23.y);
+            acc[m] += x0 * wf[0];
+            acc[m] += x1 * wf[1];
+            acc[m] += x2 * wf[2];
+            acc[m] += x3 * wf[3];
+        }
+    }
+
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * out_n + col] = __float2half(sum);
+    }
+}
+
 // gate/up + SiLU-mul epilogue：同一个 warp 归约相同列编号的 gate/up 两列。
 // 这不改变任一输出的 lane-k 子集或累加顺序；相比把 gate/up 分到配对 warp 后再用
 // shared memory 交换，sm_120 实测总 warp 数减半反而提高在途字节与 batch small-M
@@ -1181,6 +1258,71 @@ static bool launchSmallMFused(const half *input, const W8A16SmallMOperand *ops, 
     default:
         return false;
     }
+}
+
+template <int COUNT>
+static bool launchSmallMFusedLaneInput(const half *input_p, const W8A16SmallMOperand *ops, int M,
+                                       int K, int group_size, cudaStream_t stream) {
+    if (input_p == nullptr || K <= 0 || group_size <= 0 || g_force_reference) return false;
+    if ((K % 128) != 0 || (group_size % 128) != 0) return false;
+
+    int total_n = 0;
+    for (int i = 0; i < COUNT; ++i) {
+        if (ops[i].weight_t == nullptr || ops[i].scales_t == nullptr || ops[i].output == nullptr ||
+            ops[i].output == input_p || ops[i].N <= 0) {
+            return false;
+        }
+        total_n += ops[i].N;
+    }
+
+    // input layout 变体先限制在 cc 12.x、M=4/8 的评估/生产候选边界；其他架构
+    // 和小 M 保留 standard-input fused/逐投影路径。
+    static const int cc_major = [] {
+        int device = 0;
+        int major = 0;
+        if (cudaGetDevice(&device) == cudaSuccess &&
+            cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                cudaSuccess) {
+            return major;
+        }
+        return 0;
+    }();
+    if (cc_major != 12) {
+        return false;
+    }
+
+    constexpr int              WARPS_PER_BLOCK = 4;
+    dim3                       block(WARPS_PER_BLOCK * 32);
+    dim3                       grid((total_n + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    W8A16SmallMOperands<COUNT> operands{};
+    for (int i = 0; i < COUNT; ++i)
+        operands.ops[i] = ops[i];
+
+    switch (M) {
+    case 4:
+        w8a16_matmul_smallm_fused_laneinput_permuted_kernel<4, COUNT>
+            <<<grid, block, 0, stream>>>(input_p, operands, total_n, K, group_size);
+        return true;
+    case 8:
+        w8a16_matmul_smallm_fused_laneinput_permuted_kernel<8, COUNT>
+            <<<grid, block, 0, stream>>>(input_p, operands, total_n, K, group_size);
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool w8a16_matmul3_same_input_laneinput_permuted(const half *input_p, const int8_t *weight0_t,
+                                                 const half *scales0_t, half *output0, int n0,
+                                                 const int8_t *weight1_t, const half *scales1_t,
+                                                 half *output1, int n1, const int8_t *weight2_t,
+                                                 const half *scales2_t, half *output2, int n2,
+                                                 int M, int K, int group_size,
+                                                 cudaStream_t stream) {
+    const W8A16SmallMOperand ops[3] = {{weight0_t, scales0_t, output0, n0},
+                                       {weight1_t, scales1_t, output1, n1},
+                                       {weight2_t, scales2_t, output2, n2}};
+    return launchSmallMFusedLaneInput<3>(input_p, ops, M, K, group_size, stream);
 }
 
 bool w8a16_matmul3_same_input_transposed(const half *input, const int8_t *weight0_t,

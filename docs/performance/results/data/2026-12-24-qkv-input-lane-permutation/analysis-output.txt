@@ -1,0 +1,61 @@
+B=8 eager CUPTI attribution (us/step, median over steps)
+  attn_rmsnorm_standard           67.359 ->     0.000   delta  -67.359
+  attn_rmsnorm_dualwrite           0.000 ->    68.943   delta  +68.943
+  qkv_standard                   292.491 ->     0.000   delta -292.491
+  qkv_laneinput                    0.000 ->   132.971   delta +132.971
+  attention                      424.201 ->   424.800   delta   +0.599
+  oproj_laneinput                142.075 ->   142.173   delta   +0.098
+  ffn_rmsnorm_dualwrite           85.567 ->    82.588   delta   -2.978
+  gateup_laneinput               445.657 ->   449.152   delta   +3.495
+  down_laneinput_residual        594.373 ->   596.955   delta   +2.582
+  lmhead                         460.520 ->   466.512   delta   +5.992
+  other                           56.782 ->    56.847   delta   +0.065
+  QKV laneinput speedup proxy: 2.200x (kernel-only medians)
+  attention RMSNorm dual-write cost: +1.584 us/step (kernel-only medians)
+  total_kernel_duration         2569.234 ->  2420.338   delta -148.896 (-5.80%)
+  kernels/step [198] -> [198]; qkv count [24] -> [24]; attention rmsnorm count [24] -> [24]
+  base step totals:   [2588.87, 2583.83, 2571.82, 2841.23, 2566.64, 2563.13, 2563.36, 2563.77]
+  fused step totals:  [2429.91, 2419.92, 2420.75, 2421.26, 2422.99, 2417.9, 2410.12, 2412.92]
+
+B=4 eager CUPTI attribution (us/step, median over steps)
+  attn_rmsnorm_standard           67.279 ->     0.000   delta  -67.279
+  attn_rmsnorm_dualwrite           0.000 ->    69.185   delta  +69.185
+  qkv_standard                   135.656 ->     0.000   delta -135.656
+  qkv_laneinput                    0.000 ->   117.824   delta +117.824
+  attention                      250.308 ->   252.115   delta   +1.808
+  oproj_laneinput                 98.428 ->    98.064   delta   -0.364
+  ffn_rmsnorm_dualwrite           83.162 ->    83.201   delta   +0.038
+  gateup_laneinput               341.457 ->   342.196   delta   +0.739
+  down_laneinput_residual        356.910 ->   357.092   delta   +0.182
+  lmhead                         324.144 ->   323.987   delta   -0.157
+  other                           56.909 ->    56.847   delta   -0.063
+  QKV laneinput speedup proxy: 1.151x (kernel-only medians)
+  attention RMSNorm dual-write cost: +1.906 us/step (kernel-only medians)
+  total_kernel_duration         1714.900 ->  1701.166   delta  -13.734 (-0.80%)
+  kernels/step [198] -> [198]; qkv count [24] -> [24]; attention rmsnorm count [24] -> [24]
+  base step totals:   [1720.33, 1716.59, 1730.16, 1713.21, 1744.38, 1712.71, 1710.8, 1709.8]
+  fused step totals:  [1713.55, 1702.7, 1699.63, 1698.16, 1699.12, 1718.41, 1703.06, 1698.45]
+
+B=8 production CUDA Graph wall (paired p50 ms; negative is faster)
+  paged-batch-wall-b8:0: base=2.589595 fused=2.451994 delta=-5.314% (base,fused)
+  paged-batch-wall-b8:1: base=2.673934 fused=2.504652 delta=-6.331% (fused,base)
+  paged-batch-wall-b8:2: base=2.660007 fused=2.515081 delta=-5.448% (base,fused)
+  paged-batch-wall-b8:3: base=2.604713 fused=2.506683 delta=-3.764% (fused,base)
+  paged-batch-wall-b8:4: base=2.689552 fused=2.517368 delta=-6.402% (base,fused)
+  paged-batch-wall-b8:5: base=2.654459 fused=2.497816 delta=-5.901% (fused,base)
+  median delta -5.675%; mean -5.527%; range -6.402%..-3.764%
+  final checksums: ['2089185515900879988']
+  step checksum unique counts: [5]
+
+B=4 production CUDA Graph wall (paired p50 ms; negative is faster)
+  paged-batch-wall-b4:0: base=1.768998 fused=1.805281 delta=+2.051% (base,fused)
+  paged-batch-wall-b4:1: base=1.681985 fused=1.731224 delta=+2.927% (fused,base)
+  paged-batch-wall-b4:2: base=1.675369 fused=1.664732 delta=-0.635% (base,fused)
+  paged-batch-wall-b4:3: base=1.810650 fused=1.791953 delta=-1.033% (fused,base)
+  paged-batch-wall-b4-extra:0: base=1.696776 fused=1.653481 delta=-2.552% (base,fused)
+  paged-batch-wall-b4-extra:1: base=1.710247 fused=1.706306 delta=-0.230% (fused,base)
+  paged-batch-wall-b4-extra:2: base=1.728900 fused=1.676051 delta=-3.057% (base,fused)
+  paged-batch-wall-b4-extra:3: base=1.726913 fused=1.670675 delta=-3.257% (fused,base)
+  median delta -0.834%; mean -0.723%; range -3.257%..+2.927%
+  final checksums: ['531360645431241568']
+  step checksum unique counts: [4]

@@ -1,0 +1,18 @@
+normalized instruction-stream comparison (baseline 02d3f00 vs current)
+qkv_standard_m8: equal=True lines=536 sha256=8a28af7a251615061b595d7621f58e07851b26cf9f45c2b841b040378e1289cf
+qkv_standard_m4: equal=True lines=352 sha256=77a0a16a30146a79043d92de63ca2fc6677acdc716e57490f1dacacb50c8c655
+
+static LDG/FFMA shape and register usage (current build; context only, not causal proof)
+qkv_standard_m8: ldg={'LDG.E': 2, 'LDG.E.U16': 66} ffma=64 REG:46 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:1012 TEXTURE:0 SURFACE:0 SAMPLER:0
+qkv_standard_m4: ldg={'LDG.E': 2, 'LDG.E.U16': 34} ffma=32 REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:1012 TEXTURE:0 SURFACE:0 SAMPLER:0
+qkv_laneinput_m8: ldg={'LDG.E': 2, 'LDG.E.64': 16, 'LDG.E.U16': 2} ffma=64 REG:56 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:1012 TEXTURE:0 SURFACE:0 SAMPLER:0
+qkv_laneinput_m4: ldg={'LDG.E': 2, 'LDG.E.U16': 2, 'LDG.E.64': 8} ffma=32 REG:40 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:1012 TEXTURE:0 SURFACE:0 SAMPLER:0
+
+baseline standard kernel equality context: qkv standard M=4/8 normalized SASS is byte-identical after normalization; existing fallback/producer kernels are not reoptimized by this change.
+
+post-format provenance check (measurement fused binary vs final post-format build)
+qkv_laneinput_m8: equal=True lines=496 normalized_sha256_prefix=849d46699e2c
+qkv_laneinput_m4: equal=True lines=328 normalized_sha256_prefix=9019a24f8fa7
+qkv_standard_m8: equal=True lines=536 normalized_sha256_prefix=8a28af7a2516
+rmsnorm_dualwrite: equal=True lines=512 normalized_sha256_prefix=3913c2d8e4c1
+Therefore whitespace formatting after measurement did not change the measured device SASS.

@@ -307,6 +307,68 @@ TEST_F(RMSNormTest, FusedAddRMSNormDualWriteRejectsNonConforming) {
                                                yp.data(), batch_size, 96, 1e-6f));
 }
 
+TEST_F(RMSNormTest, PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise) {
+    constexpr int   batch_size = 4;
+    constexpr float eps = 1e-6f;
+
+    for (int hidden_dim : {896, 256}) {
+        const int total = batch_size * hidden_dim;
+        auto      input = randomFP16(total, 0.25f, 342 + hidden_dim);
+        auto      weight = randomWeights(hidden_dim, 423 + hidden_dim);
+
+        DeviceBuffer<half> d_input(total);
+        DeviceBuffer<half> d_weight(hidden_dim);
+        DeviceBuffer<half> d_y_ref(total);
+        DeviceBuffer<half> d_y_dual(total);
+        DeviceBuffer<half> d_y_perm(total);
+        d_input.copyFromHost(input.data(), total);
+        d_weight.copyFromHost(weight.data(), hidden_dim);
+
+        rmsnorm(d_input.data(), d_weight.data(), d_y_ref.data(), batch_size, hidden_dim, eps);
+        ASSERT_TRUE(rmsnorm_dualwrite(d_input.data(), d_weight.data(), d_y_dual.data(),
+                                      d_y_perm.data(), batch_size, hidden_dim, eps));
+        cudaDeviceSynchronize();
+        ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+        std::vector<half> y_ref(total), y_dual(total), y_perm(total);
+        d_y_ref.copyToHost(y_ref.data(), total);
+        d_y_dual.copyToHost(y_dual.data(), total);
+        d_y_perm.copyToHost(y_perm.data(), total);
+        cudaDeviceSynchronize();
+
+        for (int i = 0; i < total; ++i) {
+            ASSERT_EQ(memcmp(&y_ref[i], &y_dual[i], sizeof(half)), 0)
+                << "hidden_dim " << hidden_dim << " y mismatch at " << i;
+        }
+        const std::vector<half> expected_perm =
+            permuteLaneRowsForTest(y_ref, batch_size, hidden_dim);
+        for (int i = 0; i < total; ++i) {
+            ASSERT_EQ(memcmp(&y_perm[i], &expected_perm[i], sizeof(half)), 0)
+                << "hidden_dim " << hidden_dim << " permuted y mismatch at " << i;
+        }
+    }
+}
+
+TEST_F(RMSNormTest, PlainRMSNormDualWriteRejectsNonConforming) {
+    constexpr int      batch_size = 2;
+    constexpr int      hidden_dim = 128;
+    constexpr int      total = batch_size * hidden_dim;
+    DeviceBuffer<half> input(total), weight(hidden_dim), y(total), yp(total);
+
+    EXPECT_FALSE(rmsnorm_dualwrite(nullptr, weight.data(), y.data(), yp.data(), batch_size,
+                                   hidden_dim, 1e-6f));
+    EXPECT_FALSE(rmsnorm_dualwrite(input.data(), nullptr, y.data(), yp.data(), batch_size,
+                                   hidden_dim, 1e-6f));
+    EXPECT_FALSE(rmsnorm_dualwrite(input.data(), weight.data(), nullptr, yp.data(), batch_size,
+                                   hidden_dim, 1e-6f));
+    EXPECT_FALSE(rmsnorm_dualwrite(input.data(), weight.data(), y.data(), nullptr, batch_size,
+                                   hidden_dim, 1e-6f));
+    EXPECT_FALSE(rmsnorm_dualwrite(input.data(), weight.data(), y.data(), y.data(), batch_size,
+                                   hidden_dim, 1e-6f));
+    EXPECT_FALSE(
+        rmsnorm_dualwrite(input.data(), weight.data(), y.data(), yp.data(), batch_size, 96, 1e-6f));
+}
+
 #if 0
 // Property-based tests
 // Feature: tiny-llm-inference-engine, Property 4: RMSNorm Output Properties

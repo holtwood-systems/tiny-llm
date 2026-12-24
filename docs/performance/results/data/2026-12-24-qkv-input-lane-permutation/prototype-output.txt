@@ -1,0 +1,16 @@
+M=8 run1
+standard_ms,0.253440,0.253760
+laneinput_ms,0.100832,0.101504
+speedup,2.5135,2.5000
+M=8 run2
+standard_ms,0.253824,0.253728
+laneinput_ms,0.100800,0.100864
+speedup,2.5181,2.5155
+M=4 run1
+standard_ms,0.107936,0.108160
+laneinput_ms,0.086336,0.086208
+speedup,1.2502,1.2546
+M=4 run2
+standard_ms,0.108320,0.107840
+laneinput_ms,0.086400,0.086336
+speedup,1.2537,1.2491

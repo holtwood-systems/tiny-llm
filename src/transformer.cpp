@@ -115,6 +115,19 @@ bool tryFusedQKVProjection(const TransformerWeights &weights, const half *x, hal
         weights.wq.group_size, stream);
 }
 
+bool tryFusedQKVLaneInputProjection(const TransformerWeights &weights, const half *x_p, half *q,
+                                    half *k, half *v, int rows, int q_dim, int kv_dim,
+                                    int hidden_dim, cudaStream_t stream) {
+    if (weights.wq.group_size != weights.wk.group_size ||
+        weights.wq.group_size != weights.wv.group_size) {
+        return false;
+    }
+    return kernels::w8a16_matmul3_same_input_laneinput_permuted(
+        x_p, weights.wq.data_t, weights.wq.scales_t, q, q_dim, weights.wk.data_t,
+        weights.wk.scales_t, k, kv_dim, weights.wv.data_t, weights.wv.scales_t, v, kv_dim, rows,
+        hidden_dim, weights.wq.group_size, stream);
+}
+
 bool tryFusedGateUpProjection(const TransformerWeights &weights, const half *x, half *gate,
                               half *up, int rows, int intermediate_dim, int hidden_dim,
                               cudaStream_t stream) {
@@ -197,6 +210,18 @@ bool isLaneInputGateUpCandidate(const TransformerWeights &weights, int rows, int
            weights.w3.data_t != nullptr && weights.w3.scales_t != nullptr;
 }
 
+bool isLaneInputQKVCandidate(const TransformerWeights &weights, int rows, int hidden_dim) {
+    return isCc12() && isSupportedLaneInputSmallM(rows) && (hidden_dim % 128) == 0 &&
+           weights.wq.group_size == weights.wk.group_size &&
+           weights.wq.group_size == weights.wv.group_size && (weights.wq.group_size % 128) == 0 &&
+           weights.wq.data != nullptr && weights.wq.scales != nullptr &&
+           weights.wq.data_t != nullptr && weights.wq.scales_t != nullptr &&
+           weights.wk.data != nullptr && weights.wk.scales != nullptr &&
+           weights.wk.data_t != nullptr && weights.wk.scales_t != nullptr &&
+           weights.wv.data != nullptr && weights.wv.scales != nullptr &&
+           weights.wv.data_t != nullptr && weights.wv.scales_t != nullptr;
+}
+
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
                   int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
@@ -228,7 +253,7 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
 
     try {
         CUDA_CHECK(cudaMalloc(&norm_output, hidden_size * sizeof(half)));
-        // gate/up laneinput scratch 只服务 small-M batch decode fast path；不按
+        // norm laneinput scratch 只服务 small-M batch decode fast path；不按
         // prefill 全序列分配。standard norm_output 仍是所有 fallback 的权威输入。
         CUDA_CHECK(cudaMalloc(&norm_output_perm,
                               static_cast<size_t>(8) * config.hidden_dim * sizeof(half)));
@@ -587,10 +612,25 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
 
     // Attention sublayer：x = x + attention(rms_norm(x))，投影/FFN 按
     // [batch, *] 批量；RoPE/scatter/attention 逐行保持序列隔离。
-    rmsNorm(hidden_states, weights_.rms_att_weight, ws_->norm_output, batch, stream);
+    const bool use_qkv_laneinput = isLaneInputQKVCandidate(weights_, batch, hidden_dim);
+    bool       qkv_norm_perm_ready = false;
+    if (use_qkv_laneinput) {
+        qkv_norm_perm_ready = kernels::rmsnorm_dualwrite(
+            hidden_states, weights_.rms_att_weight, ws_->norm_output, ws_->norm_output_perm, batch,
+            hidden_dim, config_.rms_norm_eps, stream);
+    }
+    if (!qkv_norm_perm_ready) {
+        rmsNorm(hidden_states, weights_.rms_att_weight, ws_->norm_output, batch, stream);
+    }
     const half *x = ws_->norm_output;
-    if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, batch, q_dim,
-                               kv_dim, hidden_dim, stream)) {
+    bool        fused_qkv_done = false;
+    if (qkv_norm_perm_ready) {
+        fused_qkv_done =
+            tryFusedQKVLaneInputProjection(weights_, ws_->norm_output_perm, ws_->q_buf, ws_->k_buf,
+                                           ws_->v_buf, batch, q_dim, kv_dim, hidden_dim, stream);
+    }
+    if (!fused_qkv_done && !tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf,
+                                                  batch, q_dim, kv_dim, hidden_dim, stream)) {
         kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
                                        weights_.wq.scales_t, ws_->q_buf, batch, q_dim, hidden_dim,
                                        weights_.wq.group_size, stream);

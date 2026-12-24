@@ -55,6 +55,20 @@ bool w8a16_matmul2_same_input_transposed(const half *input, const int8_t *weight
                                          half *output1, int n1, int M, int K, int group_size,
                                          cudaStream_t stream = 0);
 
+// lane-permuted input variant of the fused Q/K/V projection. input_p must use
+// the same lane permutation as the permuted weight columns. The flat column
+// mapping, per-lane k subset, accumulation order, warp reduction, and final
+// half round are identical to the standard-input fused kernel; only the
+// activation read pattern changes. Restricted to cc 12.x and M∈{4,8};
+// unsupported cases return false so callers can keep the standard-input path.
+bool w8a16_matmul3_same_input_laneinput_permuted(const half *input_p, const int8_t *weight0_t,
+                                                 const half *scales0_t, half *output0, int n0,
+                                                 const int8_t *weight1_t, const half *scales1_t,
+                                                 half *output1, int n1, const int8_t *weight2_t,
+                                                 const half *scales2_t, half *output2, int n2,
+                                                 int M, int K, int group_size,
+                                                 cudaStream_t stream = 0);
+
 // gate/up small-M 投影与 SiLU-mul epilogue 的融合变体。仅在 cc 12.x、fast permuted
 // conforming 形状（M∈{1,2,4,8}、K%128==0、group_size%128==0）且转置/置换指针齐全时
 // 发射；output 只写 silu(gate)*up 的最终 gate 结果，不写 raw gate/up scratch。

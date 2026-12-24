@@ -1,0 +1,22 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = RMSNormTest.PlainRMSNormDualWrite*:W8A16MatMulTest.FusedQKVLaneInput*
+[==========] Running 4 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 2 tests from RMSNormTest
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise (179 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming (0 ms)
+[----------] 2 tests from RMSNormTest (180 ms total)
+
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical (20 ms)
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming (0 ms)
+[----------] 2 tests from W8A16MatMulTest (21 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 2 test suites ran. (201 ms total)
+[  PASSED  ] 4 tests.
+========= ERROR SUMMARY: 0 errors

@@ -859,6 +859,119 @@ TEST_F(W8A16MatMulTest, FusedSharedInputM1ArchGate) {
     }
 }
 
+static void expectFusedQKVLaneInputBitwise(int M, int K, int n0, int n1, int n2) {
+    int device = 0, major = 0;
+    cudaGetDevice(&device);
+    cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device);
+    if (major != 12) {
+        GTEST_SKIP() << "lane-input fused QKV is gated to cc 12.x";
+    }
+
+    constexpr int                         group_size = 128;
+    const int                             sr = K / group_size;
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    std::mt19937                          gen(20261224 + M * 17 + K + n0 + n1 + n2);
+    std::uniform_real_distribution<float> id(-0.2f, 0.2f);
+    for (auto &v : input)
+        v = __float2half(id(gen));
+
+    std::uniform_int_distribution<int>    wd(-127, 127);
+    std::uniform_real_distribution<float> sd(0.005f, 0.05f);
+    auto                                  make_w = [&](int n) {
+        std::vector<int8_t> w(static_cast<size_t>(n) * K);
+        for (auto &v : w)
+            v = static_cast<int8_t>(wd(gen));
+        return w;
+    };
+    auto make_s = [&](int n) {
+        std::vector<half> x(static_cast<size_t>(n) * sr);
+        for (auto &v : x)
+            v = __float2half(sd(gen));
+        return x;
+    };
+    const auto w0 = make_w(n0), w1 = make_w(n1), w2 = make_w(n2);
+    const auto s0 = make_s(n0), s1 = make_s(n1), s2 = make_s(n2);
+    const auto p0 = permuteTransposedCols(w0, n0, K);
+    const auto p1 = permuteTransposedCols(w1, n1, K);
+    const auto p2 = permuteTransposedCols(w2, n2, K);
+    const auto input_p = permuteInputLaneRows(input, M, K);
+
+    DeviceBuffer<half>   d_input(M * K), d_input_p(M * K);
+    DeviceBuffer<int8_t> dp0(n0 * K), dp1(n1 * K), dp2(n2 * K);
+    DeviceBuffer<half>   ds0(n0 * sr), ds1(n1 * sr), ds2(n2 * sr);
+    DeviceBuffer<half>   ref0(M * n0), ref1(M * n1), ref2(M * n2);
+    DeviceBuffer<half>   out0(M * n0), out1(M * n1), out2(M * n2);
+    d_input.copyFromHost(input.data(), M * K);
+    d_input_p.copyFromHost(input_p.data(), M * K);
+    dp0.copyFromHost(p0.data(), n0 * K);
+    dp1.copyFromHost(p1.data(), n1 * K);
+    dp2.copyFromHost(p2.data(), n2 * K);
+    ds0.copyFromHost(s0.data(), n0 * sr);
+    ds1.copyFromHost(s1.data(), n1 * sr);
+    ds2.copyFromHost(s2.data(), n2 * sr);
+
+    ASSERT_TRUE(w8a16_matmul3_same_input_transposed(
+        d_input.data(), dp0.data(), ds0.data(), ref0.data(), n0, dp1.data(), ds1.data(),
+        ref1.data(), n1, dp2.data(), ds2.data(), ref2.data(), n2, M, K, group_size));
+    ASSERT_TRUE(w8a16_matmul3_same_input_laneinput_permuted(
+        d_input_p.data(), dp0.data(), ds0.data(), out0.data(), n0, dp1.data(), ds1.data(),
+        out1.data(), n1, dp2.data(), ds2.data(), out2.data(), n2, M, K, group_size));
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    auto check = [&](DeviceBuffer<half> &a, DeviceBuffer<half> &b, int n, const char *name) {
+        std::vector<half> x(M * n), y(M * n);
+        a.copyToHost(x.data(), M * n);
+        b.copyToHost(y.data(), M * n);
+        cudaDeviceSynchronize();
+        for (int i = 0; i < M * n; ++i) {
+            ASSERT_EQ(memcmp(&x[i], &y[i], sizeof(half)), 0)
+                << name << " diverged at " << i << " M=" << M << " K=" << K;
+        }
+    };
+    check(ref0, out0, n0, "laneinput fused qkv part0");
+    check(ref1, out1, n1, "laneinput fused qkv part1");
+    check(ref2, out2, n2, "laneinput fused qkv part2");
+}
+
+TEST_F(W8A16MatMulTest, FusedQKVLaneInputIsBitwiseIdentical) {
+    expectFusedQKVLaneInputBitwise(8, 896, 896, 128, 128);
+    expectFusedQKVLaneInputBitwise(4, 896, 896, 128, 128);
+    expectFusedQKVLaneInputBitwise(8, 512, 192, 64, 130);
+    expectFusedQKVLaneInputBitwise(4, 512, 192, 64, 130);
+}
+
+TEST_F(W8A16MatMulTest, FusedQKVLaneInputRejectsNonConforming) {
+    constexpr int        K = 256, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(4 * K), scales(N * (K / group_size)), out(4 * N);
+    DeviceBuffer<int8_t> weight(N * K);
+
+    for (int unsupported_m : {1, 2, 3}) {
+        EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+            input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+            out.data(), N, weight.data(), scales.data(), out.data(), N, unsupported_m, K,
+            group_size));
+    }
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, K, 64));
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, 96, group_size));
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        nullptr, weight.data(), scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        input.data(), nullptr, scales.data(), out.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        input.data(), weight.data(), nullptr, out.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul3_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), input.data(), N, weight.data(), scales.data(),
+        out.data(), N, weight.data(), scales.data(), out.data(), N, 4, K, group_size));
+}
+
 TEST_F(W8A16MatMulTest, SmallMZeroAndExtremeInputs) {
     // 全零输入 → 全零输出；含 0/正负混合由上方随机分布覆盖
     int                 M = 4, N = 896, K = 896, group_size = 128;
