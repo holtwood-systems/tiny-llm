@@ -29,7 +29,7 @@ struct LayerWorkspace {
     half *attn_buf = nullptr;      // [max_batch, hidden_dim]（注意力输出，O 投影输入）
     half *attn_buf_perm = nullptr; // [<=8, num_heads*head_dim] lane-permuted decode scratch
     half *ffn_gate = nullptr;      // [max_batch, intermediate_dim]
-    half *ffn_gate_perm = nullptr; // [<=8, intermediate_dim] lane-permuted decode scratch
+    half *ffn_gate_perm = nullptr; // [<=8, intermediate_dim] lane/pair-permuted decode scratch
     half *ffn_up = nullptr;        // [max_batch, intermediate_dim]
     half *ffn_output = nullptr;    // [max_batch, hidden_dim]
     // split-KV partial：[num_heads * kAttnMaxSplits * (2 + head_dim)] fp32，布局见
@@ -148,11 +148,11 @@ class TransformerLayer {
                              cudaStream_t stream, const half *x_lane_permuted = nullptr);
 
     // feedForward 内部拆分：pre-down 完成 gate/up 投影与 SiLU-mul，down 完成 w2 投影。
-    // 返回 true 表示本步同时生成了可给 down laneinput fast path 消费的 ffn_gate_perm。
+    // 返回 true 表示本步同时生成了可给 down lane/pair-input fast path 消费的 ffn_gate_perm。
     // 只有 residual fast path 会消费该 scratch；非 residual feedForward 必须传 false，
     // 避免为无人消费的第二布局付出双写成本。
-    bool feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream,
-                            bool allow_lane_permuted, const half *x_lane_permuted = nullptr);
+    bool feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream, bool allow_permuted,
+                            const half *x_lane_permuted = nullptr);
     void feedForwardDown(half *output, int num_tokens, cudaStream_t stream);
 
     // RMSNorm helper

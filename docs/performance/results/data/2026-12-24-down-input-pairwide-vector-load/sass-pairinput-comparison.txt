@@ -1,0 +1,10 @@
+M=4
+lane regs 40 lines 328 LDG exact {'LDG.E.64.CONSTANT': 8, 'LDG.E.CONSTANT': 2, 'LDG.E.U16': 4, 'LDG.E.U16.CONSTANT': 2} FFMA 32 local? False
+pair regs 40 lines 448 LDG exact {'LDG.E.128.CONSTANT': 8, 'LDG.E.CONSTANT': 4, 'LDG.E.U16': 4, 'LDG.E.U16.CONSTANT': 4} FFMA 64 local? False
+M=8
+lane regs 40 lines 504 LDG exact {'LDG.E.64.CONSTANT': 16, 'LDG.E.CONSTANT': 2, 'LDG.E.U16': 8, 'LDG.E.U16.CONSTANT': 2} FFMA 64 local? False
+pair regs 54 lines 704 LDG exact {'LDG.E.128.CONSTANT': 16, 'LDG.E.CONSTANT': 4, 'LDG.E.U16': 8, 'LDG.E.U16.CONSTANT': 4} FFMA 128 local? False
+std gateup dualwrite M 4 pairfalse/pairtrue regs,lines [(0, 40, 840), (1, 40, 840)]
+std gateup dualwrite M 8 pairfalse/pairtrue regs,lines [(0, 48, 1400), (1, 48, 1400)]
+laneinput gateup dualwrite M 4 pairfalse/pairtrue regs,lines [(0, 48, 824), (1, 48, 824)]
+laneinput gateup dualwrite M 8 pairfalse/pairtrue regs,lines [(0, 48, 1368), (1, 48, 1368)]

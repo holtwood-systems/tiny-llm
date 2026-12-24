@@ -47,6 +47,20 @@ static std::vector<half> permuteInputLaneRows(const std::vector<half> &input, in
     return out;
 }
 
+// host 端 256-k pair-wide activation 置换：out[m*K+pos(k)] = in[m*K+k]，
+// pos 低位为 lane*8 + group_parity*4 + j。纯布局复制，供 pairinput bitwise 测试对照。
+static std::vector<half> permuteInputPairRows(const std::vector<half> &input, int M, int K) {
+    std::vector<half> out(input.size());
+    for (int m = 0; m < M; ++m)
+        for (int k = 0; k < K; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(255)) | ((r & 31) << 3) |
+                               (((r >> 7) & 1) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(m) * K + pos] = input[static_cast<size_t>(m) * K + k];
+        }
+    return out;
+}
+
 // #include <rapidcheck.h>
 // NOTE: rapidcheck/gtest is disabled in .cu tests due to GCC 11/12 + nvcc
 // std::function compatibility issues during CI builds.
@@ -1195,7 +1209,8 @@ TEST_F(W8A16MatMulTest, PermutedFastPathBitwiseMatchesScalarDispatch) {
 // residual epilogue（生产 down projection 形状）：语义必须与
 // w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden,tmp) 逐位一致。
 static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_size,
-                                                 bool lane_input = false) {
+                                                 bool lane_input = false, bool pair_input = false) {
+    ASSERT_FALSE(lane_input && pair_input);
     int num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(42 + M);
@@ -1250,23 +1265,34 @@ static void expectPermutedResidualBitwiseMatches(int M, int N, int K, int group_
     w8a16_matmul_permuted(d_input.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
                           d_scales_t.data(), d_tmp.data(), M, N, K, group_size);
     add_inplace(d_hidden_ref.data(), d_tmp.data(), M * N);
-    if (lane_input) {
-        ASSERT_TRUE(w8a16_pack_input_lane_permuted(d_input.data(), d_input_p.data(), M, K));
+    if (lane_input || pair_input) {
+        if (pair_input) {
+            ASSERT_TRUE(w8a16_pack_input_pairwide(d_input.data(), d_input_p.data(), M, K));
+        } else {
+            ASSERT_TRUE(w8a16_pack_input_lane_permuted(d_input.data(), d_input_p.data(), M, K));
+        }
         cudaDeviceSynchronize();
         ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 
         // pack kernel 本身必须只是布局复制；先和 host 置换逐位对照，再测 residual。
-        const std::vector<half> expected_p = permuteInputLaneRows(input, M, K);
-        std::vector<half>       packed(M * K);
+        const std::vector<half> expected_p =
+            pair_input ? permuteInputPairRows(input, M, K) : permuteInputLaneRows(input, M, K);
+        std::vector<half> packed(M * K);
         d_input_p.copyToHost(packed.data(), M * K);
         cudaDeviceSynchronize();
         for (size_t i = 0; i < packed.size(); ++i)
             ASSERT_EQ(memcmp(&packed[i], &expected_p[i], sizeof(half)), 0)
                 << "pack mismatch at flat idx " << i;
 
-        ASSERT_TRUE(w8a16_matmul_laneinput_permuted_residual(
-            d_input_p.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
-            d_scales_t.data(), d_hidden_fused.data(), M, N, K, group_size));
+        if (pair_input) {
+            ASSERT_TRUE(w8a16_matmul_pairinput_permuted_residual(
+                d_input_p.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
+                d_scales_t.data(), d_hidden_fused.data(), M, N, K, group_size));
+        } else {
+            ASSERT_TRUE(w8a16_matmul_laneinput_permuted_residual(
+                d_input_p.data(), d_weight.data(), d_scales.data(), d_weight_p.data(),
+                d_scales_t.data(), d_hidden_fused.data(), M, N, K, group_size));
+        }
     } else {
         ASSERT_TRUE(w8a16_matmul_permuted_residual(d_input.data(), d_weight.data(), d_scales.data(),
                                                    d_weight_p.data(), d_scales_t.data(),
@@ -1402,6 +1428,51 @@ TEST_F(W8A16MatMulTest, LaneInputPermutedResidualMatchesStandardChainBitwise) {
     expectPermutedResidualBitwiseMatches(4, 896, 896, 256, /*lane_input=*/true);
 }
 
+TEST_F(W8A16MatMulTest, PairInputPermutedResidualMatchesStandardChainBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "pair-input permuted residual is gated to cc 12.x";
+    }
+    for (int M : {4, 8}) {
+        expectPermutedResidualBitwiseMatches(M, 896, 4864, 128, /*lane_input=*/false,
+                                             /*pair_input=*/true);
+    }
+    expectPermutedResidualBitwiseMatches(8, 512, 512, 128, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+    expectPermutedResidualBitwiseMatches(4, 896, 1024, 256, /*lane_input=*/false,
+                                         /*pair_input=*/true);
+}
+
+TEST_F(W8A16MatMulTest, PairInputPermutedResidualRejectsNonConforming) {
+    constexpr int        K = 512, N = 64, group_size = 128;
+    DeviceBuffer<half>   input(4 * K), input_p(4 * K), scales(N * (K / group_size)), hidden(4 * N);
+    DeviceBuffer<int8_t> weight(K * N), weight_p(N * K);
+
+    EXPECT_FALSE(w8a16_pack_input_pairwide(input.data(), input_p.data(), 3, 384));
+    EXPECT_FALSE(w8a16_pack_input_pairwide(nullptr, input_p.data(), 1, K));
+    for (int unsupported_m : {1, 2, 3}) {
+        EXPECT_FALSE(w8a16_matmul_pairinput_permuted_residual(
+            input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(),
+            hidden.data(), unsupported_m, N, K, group_size));
+    }
+    EXPECT_FALSE(w8a16_matmul_pairinput_permuted_residual(
+        input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(), hidden.data(),
+        4, N, K, 64));
+    // K=384 满足 K%128==0 但不能完整平铺 256-k pair，必须回退 laneinput/standard。
+    EXPECT_FALSE(w8a16_matmul_pairinput_permuted_residual(
+        input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(), hidden.data(),
+        4, N, 384, group_size));
+    EXPECT_FALSE(w8a16_matmul_pairinput_permuted_residual(nullptr, weight.data(), scales.data(),
+                                                          weight_p.data(), scales.data(),
+                                                          hidden.data(), 4, N, K, group_size));
+    EXPECT_FALSE(w8a16_matmul_pairinput_permuted_residual(
+        input_p.data(), weight.data(), scales.data(), weight_p.data(), scales.data(),
+        input_p.data(), 4, N, K, group_size));
+}
+
 TEST_F(W8A16MatMulTest, PermutedResidualEpilogueRejectsNonConforming) {
     constexpr int        K = 256, N = 64, group_size = 128;
     DeviceBuffer<half>   input(3 * K), scales(N * (K / group_size)), hidden(3 * N);
@@ -1534,7 +1605,9 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
 // gate/up + SiLU-mul epilogue：必须与现行 fused projection（含 half 写回）后再执行
 // silu_mul_inplace 的两阶段链逐位一致。
 static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int group_size,
-                                                   bool dualwrite = false, bool laneinput = false) {
+                                                   bool dualwrite = false, bool laneinput = false,
+                                                   bool pair_output = false) {
+    ASSERT_TRUE(!pair_output || dualwrite);
     const int num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(1042 + M + N);
@@ -1606,15 +1679,29 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
 
     if (dualwrite) {
         if (laneinput) {
-            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
-                d_input_p.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
-                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(),
-                N, M, K, group_size));
+            if (pair_output) {
+                ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+                    d_input_p.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                    d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(),
+                    d_gate_perm.data(), N, M, K, group_size));
+            } else {
+                ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+                    d_input_p.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                    d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(),
+                    d_gate_perm.data(), N, M, K, group_size));
+            }
         } else {
-            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
-                d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
-                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(),
-                N, M, K, group_size));
+            if (pair_output) {
+                ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_pairwrite(
+                    d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                    d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(),
+                    d_gate_perm.data(), N, M, K, group_size));
+            } else {
+                ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+                    d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                    d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(),
+                    d_gate_perm.data(), N, M, K, group_size));
+            }
         }
     } else {
         if (laneinput) {
@@ -1650,8 +1737,9 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
     EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " K=" << K;
 
     if (dualwrite) {
-        const std::vector<half> expected_perm = permuteInputLaneRows(ref, M, N);
-        std::vector<half>       perm(M * N);
+        const std::vector<half> expected_perm =
+            pair_output ? permuteInputPairRows(ref, M, N) : permuteInputLaneRows(ref, M, N);
+        std::vector<half> perm(M * N);
         d_gate_perm.copyToHost(perm.data(), M * N);
         cudaDeviceSynchronize();
         for (size_t i = 0; i < perm.size(); ++i)
@@ -1689,6 +1777,26 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBit
     }
     expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true);
     expectGateUpSiluEpilogueBitwiseMatches(4, 896, 896, 256, /*dualwrite=*/true);
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "gate/up SiLU pair-write epilogue is gated to cc 12.x";
+    }
+    for (int M : {4, 8}) {
+        expectGateUpSiluEpilogueBitwiseMatches(M, 4864, 896, 128, /*dualwrite=*/true,
+                                               /*laneinput=*/false, /*pair_output=*/true);
+        expectGateUpSiluEpilogueBitwiseMatches(M, 4864, 896, 128, /*dualwrite=*/true,
+                                               /*laneinput=*/true, /*pair_output=*/true);
+    }
+    expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true,
+                                           /*laneinput=*/false, /*pair_output=*/true);
+    expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true,
+                                           /*laneinput=*/true, /*pair_output=*/true);
 }
 
 TEST_F(W8A16MatMulTest, GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise) {
@@ -1743,6 +1851,20 @@ TEST_F(W8A16MatMulTest, GateUpSiluLaneInputRejectsNonConforming) {
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
         input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
         out.data(), N, 4, K, group_size));
+
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        nullptr, N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        input.data(), N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        out.data(), N, 4, K, group_size));
+    // N=128 只允许 128-k lane dualwrite；pair-write 第二布局必须完整平铺 256。
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        out_p.data(), N, 4, K, group_size));
 }
 
 TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
@@ -1782,4 +1904,15 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
         input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),
         out128.data(), out128.data(), N128, 1, K, group_size));
+
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_pairwrite(
+        input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),
+        out128.data(), nullptr, N128, 1, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_pairwrite(
+        input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),
+        out128.data(), out128.data(), N128, 1, K, group_size));
+    // N128=128 不满足 pair-write N%256==0。
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_pairwrite(
+        input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),
+        out128.data(), out_perm128.data(), N128, 1, K, group_size));
 }

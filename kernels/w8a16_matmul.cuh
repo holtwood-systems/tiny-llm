@@ -73,10 +73,11 @@ bool w8a16_matmul3_same_input_laneinput_permuted(const half *input_p, const int8
 // conforming 形状（M∈{1,2,4,8}、K%128==0、group_size%128==0）且转置/置换指针齐全时
 // 发射；output 只写 silu(gate)*up 的最终 gate 结果，不写 raw gate/up scratch。
 // 语义等价于 fused gate/up GEMV（含 half round-trip）后再执行 silu_mul_inplace。
-bool w8a16_matmul2_silu_mul_same_input_permuted(
-    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
-    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
-    int group_size, cudaStream_t stream = 0);
+bool w8a16_matmul2_silu_mul_same_input_permuted(const half *input, const int8_t *gate_weight_t,
+                                                const half   *gate_scales_t,
+                                                const int8_t *up_weight_t, const half *up_scales_t,
+                                                half *output, int N, int M, int K, int group_size,
+                                                cudaStream_t stream = 0);
 
 // 双写变体：output 仍保持 standard [M,N]，同时把同一个已 round 的 half 结果按
 // small-M lane 置换布局写入 output_lane_permuted。第二输出只是纯布局副本，不改变
@@ -84,8 +85,16 @@ bool w8a16_matmul2_silu_mul_same_input_permuted(
 // projection 直接消费 lane-permuted input，避免独立 pack kernel。
 bool w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
     const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
-    const int8_t *up_weight_t, const half *up_scales_t, half *output,
-    half *output_lane_permuted, int N, int M, int K, int group_size, cudaStream_t stream = 0);
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, half *output_lane_permuted,
+    int N, int M, int K, int group_size, cudaStream_t stream = 0);
+
+// pair-write 变体：第二输出改用 256-k pair-wide 布局（同一 lane 的两个相邻
+// 128-k group packet 连续排列），要求 N%256==0。数值 bit 与 dualwrite 完全相同，
+// 只是布局供 pairinput down residual kernel 使用。
+bool w8a16_matmul2_silu_mul_same_input_permuted_pairwrite(
+    const half *input, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, half *output_permuted, int N,
+    int M, int K, int group_size, cudaStream_t stream = 0);
 
 // lane-permuted input variants of the fused gate/up+SiLU kernels. input_p must
 // already use the same lane permutation as the permuted weight columns. Numerics
@@ -101,6 +110,13 @@ bool w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
     const half *input_p, const int8_t *gate_weight_t, const half *gate_scales_t,
     const int8_t *up_weight_t, const half *up_scales_t, half *output, half *output_lane_permuted,
     int N, int M, int K, int group_size, cudaStream_t stream = 0);
+
+// laneinput + pair-write 变体：输入 activation 读取保持 128-k lane 布局，
+// 第二输出写 256-k pair-wide 布局，要求 N%256==0。
+bool w8a16_matmul2_silu_mul_same_input_laneinput_permuted_pairwrite(
+    const half *input_p, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, half *output_permuted, int N,
+    int M, int K, int group_size, cudaStream_t stream = 0);
 
 // 列内置换布局专用入口（wo/w2 等非融合投影专用）。weight_t 必须来自
 // transpose_int8_permuted：K%128==0 时按列内置换布局解读，fast path
@@ -120,6 +136,12 @@ void w8a16_matmul_permuted(const half *__restrict__ input,      // [M, K] FP16
 // 这是纯布局复制，不改变任何 half bit。
 bool w8a16_pack_input_lane_permuted(const half *input, half *output, int M, int K,
                                     cudaStream_t stream = 0);
+
+// 把标准 [M,K] FP16 activation 按 256-k pair-wide 布局打包：同一 lane 在相邻
+// 两个 128-k group 中的两份 4-half packet 连续存放。仅支持 K%256==0；纯布局复制，
+// 不改变任何 half bit。
+bool w8a16_pack_input_pairwide(const half *input, half *output, int M, int K,
+                               cudaStream_t stream = 0);
 
 // FFN down projection 的 residual epilogue 变体：语义等价于
 // w8a16_matmul_permuted(... -> tmp) + add_inplace(hidden, tmp)。
@@ -154,6 +176,19 @@ bool w8a16_matmul_laneinput_permuted(const half *__restrict__ input_p, // [M, K]
 // M∈{4,8} 启用；M=1/2、非 conforming/其他架构返回 false，调用方必须保留标准 input 路径。
 bool w8a16_matmul_laneinput_permuted_residual(
     const half *__restrict__ input_p,    // [M, K] FP16，lane-permuted
+    const int8_t *__restrict__ weight,   // [K, N] INT8
+    const half *__restrict__ scales,     // [K/group_size, N] FP16
+    const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）
+    const half *__restrict__ scales_t,   // [N, K/group_size] FP16
+    half *__restrict__ hidden,           // [M, N] FP16 in/out
+    int M, int N, int K, int group_size, cudaStream_t stream = 0);
+
+// pair-wide input residual 变体：数值语义与 laneinput/standard residual 完全相同；
+// input_pw 必须为 256-k pair-wide 布局。差异只是每行每 256-k pair 用一次 16-byte
+// load 取得同一 lane 的 8 个 activation。仅在 cc 12.x、M∈{4,8}、K%256==0 且
+// group_size%128==0 时启用；K%128==0 但不能整 pair 的形状由调用方回退 laneinput。
+bool w8a16_matmul_pairinput_permuted_residual(
+    const half *__restrict__ input_pw,   // [M, K] FP16，pair-wide permuted
     const int8_t *__restrict__ weight,   // [K, N] INT8
     const half *__restrict__ scales,     // [K/group_size, N] FP16
     const int8_t *__restrict__ weight_t, // [N, K] INT8（置换布局）

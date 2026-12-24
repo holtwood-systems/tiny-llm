@@ -1,0 +1,10 @@
+existing down residual/non-residual kernel comparison vs f668a5f
+lane residual M4 lines 328 328 equal True sha 99fcb4c9798c3e7b 99fcb4c9798c3e7b
+lane residual M8 lines 504 504 equal True sha df29deeca49b6fe7 df29deeca49b6fe7
+standard residual M1 lines 256 256 equal True sha 0af478e2b476af93 0af478e2b476af93
+standard residual M2 lines 432 432 equal True sha ce587643ca978a25 ce587643ca978a25
+standard residual M4 lines 352 352 equal True sha 4f131950f0922862 4f131950f0922862
+standard residual M8 lines 568 568 equal True sha ee850eaac5674734 ee850eaac5674734
+lane nonresidual M4 lines 312 312 equal True sha 1f5df4b5c41a5438 1f5df4b5c41a5438
+lane nonresidual M8 lines 480 480 equal True sha cfd045cc4a16dded cfd045cc4a16dded
+all_equal True

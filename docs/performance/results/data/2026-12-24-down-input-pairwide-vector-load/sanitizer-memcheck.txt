@@ -1,0 +1,17 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = W8A16MatMulTest.PairInputPermutedResidual*:W8A16MatMulTest.GateUpSiluEpiloguePairWrite*
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise (245 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise (178 ms)
+[----------] 3 tests from W8A16MatMulTest (424 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (424 ms total)
+[  PASSED  ] 3 tests.
+========= ERROR SUMMARY: 0 errors

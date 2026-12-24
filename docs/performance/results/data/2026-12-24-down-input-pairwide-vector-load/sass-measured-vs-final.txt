@@ -1,0 +1,3 @@
+attrib measured_functions 113 final_functions 113 missing 0 mismatch 0 all_device_instruction_streams_equal True
+wall measured_functions 113 final_functions 113 missing 0 mismatch 0 all_device_instruction_streams_equal True
+all_harness_device_streams_equal True

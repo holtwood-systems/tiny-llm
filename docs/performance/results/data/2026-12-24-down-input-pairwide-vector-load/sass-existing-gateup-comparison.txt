@@ -1,0 +1,14 @@
+existing pair=false template-instantiation comparison vs f668a5f
+std M1 dual0: lines 456/456 equal=True oldsha=fa88d1f90bd3b4b4 newsha=fa88d1f90bd3b4b4
+std M1 dual1: lines 560/560 equal=True oldsha=f96e98f4a408276f newsha=f96e98f4a408276f
+std M2 dual0: lines 472/472 equal=True oldsha=82b73aeb801fca09 newsha=82b73aeb801fca09
+std M2 dual1: lines 552/552 equal=True oldsha=ffd126e1fe3d7dff newsha=ffd126e1fe3d7dff
+std M4 dual0: lines 680/680 equal=True oldsha=839f1dda9dc83032 newsha=839f1dda9dc83032
+std M4 dual1: lines 840/840 equal=True oldsha=7d121a245e1d9a7c newsha=7d121a245e1d9a7c
+std M8 dual0: lines 1080/1080 equal=True oldsha=cb85f2ab52458421 newsha=cb85f2ab52458421
+std M8 dual1: lines 1400/1400 equal=True oldsha=01504d67951f8664 newsha=01504d67951f8664
+lane M4 dual0: lines 648/648 equal=True oldsha=286063fc1f9fa6e8 newsha=286063fc1f9fa6e8
+lane M4 dual1: lines 824/824 equal=True oldsha=15aafc0cfdd9e4b2 newsha=15aafc0cfdd9e4b2
+lane M8 dual0: lines 1040/1040 equal=True oldsha=9753822e3f5a7ea0 newsha=9753822e3f5a7ea0
+lane M8 dual1: lines 1368/1368 equal=True oldsha=bb503feb87b5da26 newsha=bb503feb87b5da26
+all_equal True

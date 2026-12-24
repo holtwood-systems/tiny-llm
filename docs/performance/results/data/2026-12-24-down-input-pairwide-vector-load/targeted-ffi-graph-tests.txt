@@ -1,0 +1,24 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build
+Test project /home/shane/github/holtwood-system/tiny-llm/build
+    Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+1/9 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ......................   Passed    0.21 sec
+    Start  43: FFITest.PagedKVStrategyMatchesContiguous
+2/9 Test  #43: FFITest.PagedKVStrategyMatchesContiguous .......................................   Passed   35.52 sec
+    Start  47: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+3/9 Test  #47: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ............   Passed    0.17 sec
+    Start  55: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+4/9 Test  #55: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi .......................   Passed    0.18 sec
+    Start  58: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+5/9 Test  #58: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ........................   Passed    0.23 sec
+    Start 119: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+6/9 Test #119: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..........................   Passed   17.99 sec
+    Start 301: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+7/9 Test #301: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise ...........   Passed    0.25 sec
+    Start 302: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+8/9 Test #302: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming ..................   Passed    0.19 sec
+    Start 309: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+9/9 Test #309: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise ...   Passed    0.29 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Total Test time (real) =  55.04 sec
