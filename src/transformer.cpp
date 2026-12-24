@@ -3,6 +3,7 @@
 #include "elementwise.cuh"
 #include "paged_kv.cuh"
 #include "qkv_epilogue.cuh"
+#include "qkv_fused_append.cuh"
 #include "rmsnorm.cuh"
 #include "rope.cuh"
 #include "tiny_llm/cuda_utils.h"
@@ -828,33 +829,9 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     // position 仅用于 continuous decode 的 host 侧默认 split 选择；实际 RoPE/可见长度
     // 仍由 device rope_pos/decode_len 提供（graph 重放前置）。
 
-    // Q projection: [num_tokens, hidden_dim] @ [hidden_dim, num_heads * head_dim]
-    // 任务 C1：传转置布局（data_t/scales_t），M==1 decode 时走 coalesced 快路径。
-    if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
-                               num_heads * head_dim, num_kv_heads * head_dim, hidden_dim, stream)) {
-        kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales, weights_.wq.data_t,
-                                       weights_.wq.scales_t, ws_->q_buf, num_tokens,
-                                       num_heads * head_dim, hidden_dim, weights_.wq.group_size,
-                                       stream);
-
-        // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
-        // head_dim]
-        kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales, weights_.wk.data_t,
-                                       weights_.wk.scales_t, ws_->k_buf, num_tokens,
-                                       num_kv_heads * head_dim, hidden_dim, weights_.wk.group_size,
-                                       stream);
-
-        // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
-        // head_dim]
-        kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales, weights_.wv.data_t,
-                                       weights_.wv.scales_t, ws_->v_buf, num_tokens,
-                                       num_kv_heads * head_dim, hidden_dim, weights_.wv.group_size,
-                                       stream);
-    }
-
     // 连续 KV 的单 token decode 与 paged 版本同型：全量 Qwen2 bias + device 位置齐全时，
-    // 用单 kernel 完成 bias/RoPE/append。prefill attention 直接消费连续 k/v scratch，
-    // 因此多 token 或 host 位置路径必须保留原串行链。
+    // 可融合 projection+epilogue 直接写 q_buf 与 KV pool；否则保留 projection +
+    // qkv_bias_rope_append_decode / 串行链 fallback。
     const bool use_fused_epilogue = weights_.wq_bias != nullptr && weights_.wk_bias != nullptr &&
                                     weights_.wv_bias != nullptr && rope_pos != nullptr &&
                                     kv_cache.appendPosDevicePtr() != nullptr && num_tokens == 1 &&
@@ -878,34 +855,76 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
         auto cache_pair = cache_result.value();
         k_cache = cache_pair.first;
         v_cache = cache_pair.second;
-        kernels::qkv_bias_rope_append_decode(
-            ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
-            weights_.wv_bias, rope_cos, rope_sin, rope_pos, k_cache, v_cache,
-            kv_cache.appendPosDevicePtr(), num_heads, num_kv_heads, head_dim, stream);
-    } else {
-        // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
-        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
-                     num_kv_heads * head_dim, stream);
+    }
 
-        // TLLM-003: Apply RoPE to Q and K after projection, before KV append.
-        // Q: [num_tokens, Hq, D], K: [num_tokens, Hkv, D]
-        // 起始位置由 device int 提供（graph 重放前置）；decode 为当前 token 绝对
-        // 位置，prefill 为 0。
-        kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens,
-                                    rope_pos, num_heads, num_kv_heads, head_dim, stream);
+    bool fused_qkv_epilogue_done = false;
+    if (use_fused_epilogue && weights_.wq.group_size == weights_.wk.group_size &&
+        weights_.wq.group_size == weights_.wv.group_size) {
+        fused_qkv_epilogue_done = kernels::fused_qkv_projection_rope_append(
+            x, weights_.wq.data_t, weights_.wq.scales_t, weights_.wk.data_t, weights_.wk.scales_t,
+            weights_.wv.data_t, weights_.wv.scales_t, weights_.wq_bias, weights_.wk_bias,
+            weights_.wv_bias, rope_cos, rope_sin, rope_pos, ws_->q_buf, k_cache, v_cache,
+            kv_cache.appendPosDevicePtr(), num_heads, num_kv_heads, head_dim, hidden_dim,
+            weights_.wq.group_size, stream);
+    }
 
-        // Get KV cache pointers
-        auto fallback_cache = kv_cache.getCache(seq_id, layer_idx_);
-        k_cache = fallback_cache.first;
-        v_cache = fallback_cache.second;
+    if (!fused_qkv_epilogue_done) {
+        // Q projection: [num_tokens, hidden_dim] @ [hidden_dim, num_heads * head_dim]
+        // 任务 C1：传转置布局（data_t/scales_t），M==1 decode 时走 coalesced 快路径。
+        if (!tryFusedQKVProjection(weights_, x, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
+                                   num_heads * head_dim, num_kv_heads * head_dim, hidden_dim,
+                                   stream)) {
+            kernels::w8a16_matmul_permuted(x, weights_.wq.data, weights_.wq.scales,
+                                           weights_.wq.data_t, weights_.wq.scales_t, ws_->q_buf,
+                                           num_tokens, num_heads * head_dim, hidden_dim,
+                                           weights_.wq.group_size, stream);
 
-        // Append new K, V to cache（device 写位置版本，CUDA Graph 重放前置）
-        auto append_result = kv_cache.appendKV(seq_id, layer_idx_, ws_->k_buf, ws_->v_buf,
-                                               num_tokens, kv_cache.appendPosDevicePtr(), stream);
-        if (append_result.isErr()) {
-            TLLM_ERROR("attention: appendKV failed for layer {}: {}", layer_idx_,
-                       append_result.error());
-            return append_result;
+            // K projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
+            // head_dim]
+            kernels::w8a16_matmul_permuted(x, weights_.wk.data, weights_.wk.scales,
+                                           weights_.wk.data_t, weights_.wk.scales_t, ws_->k_buf,
+                                           num_tokens, num_kv_heads * head_dim, hidden_dim,
+                                           weights_.wk.group_size, stream);
+
+            // V projection: [num_tokens, hidden_dim] @ [hidden_dim, num_kv_heads *
+            // head_dim]
+            kernels::w8a16_matmul_permuted(x, weights_.wv.data, weights_.wv.scales,
+                                           weights_.wv.data_t, weights_.wv.scales_t, ws_->v_buf,
+                                           num_tokens, num_kv_heads * head_dim, hidden_dim,
+                                           weights_.wv.group_size, stream);
+        }
+
+        if (use_fused_epilogue) {
+            kernels::qkv_bias_rope_append_decode(
+                ws_->q_buf, weights_.wq_bias, ws_->k_buf, weights_.wk_bias, ws_->v_buf,
+                weights_.wv_bias, rope_cos, rope_sin, rope_pos, k_cache, v_cache,
+                kv_cache.appendPosDevicePtr(), num_heads, num_kv_heads, head_dim, stream);
+        } else {
+            // Qwen2 系 attention bias：q = x@Wq^T + bq（bias 在 RoPE 之前加）
+            addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
+                         num_heads * head_dim, num_kv_heads * head_dim, stream);
+
+            // TLLM-003: Apply RoPE to Q and K after projection, before KV append.
+            // Q: [num_tokens, Hq, D], K: [num_tokens, Hkv, D]
+            // 起始位置由 device int 提供（graph 重放前置）；decode 为当前 token 绝对
+            // 位置，prefill 为 0。
+            kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens,
+                                        rope_pos, num_heads, num_kv_heads, head_dim, stream);
+
+            // Get KV cache pointers
+            auto fallback_cache = kv_cache.getCache(seq_id, layer_idx_);
+            k_cache = fallback_cache.first;
+            v_cache = fallback_cache.second;
+
+            // Append new K, V to cache（device 写位置版本，CUDA Graph 重放前置）
+            auto append_result =
+                kv_cache.appendKV(seq_id, layer_idx_, ws_->k_buf, ws_->v_buf, num_tokens,
+                                  kv_cache.appendPosDevicePtr(), stream);
+            if (append_result.isErr()) {
+                TLLM_ERROR("attention: appendKV failed for layer {}: {}", layer_idx_,
+                           append_result.error());
+                return append_result;
+            }
         }
     }
 

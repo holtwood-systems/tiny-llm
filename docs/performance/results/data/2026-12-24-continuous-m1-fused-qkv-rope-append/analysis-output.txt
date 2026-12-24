@@ -1,0 +1,4 @@
+B 1 m1geom_scoped total_us 1379.95 kernels 197.0 qkv_kernel_us 87.42 epilogue_us 35.15
+B 1 fusedqkv total_us 1346.49 kernels 173.0 qkv_kernel_us 92.3 epilogue_us 0.0
+B 8 m1geom total_us 8740.03 kernels 1549.0 qkv_kernel_us 694.86 epilogue_us 277.51
+B 8 fusedqkv total_us 8470.97 kernels 1357.0 qkv_kernel_us 738.18 epilogue_us 0.0

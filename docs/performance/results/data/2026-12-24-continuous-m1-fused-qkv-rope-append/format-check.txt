@@ -1,0 +1,6 @@
+file head_violations current_violations
+kernels/qkv_fused_append.cu new 0
+kernels/qkv_fused_append.cuh new 0
+src/transformer.cpp 17 16
+tests/test_kernels.cu 64 63
+note: repository has pre-existing whole-file format debt; gate used here is no regression versus HEAD on touched files

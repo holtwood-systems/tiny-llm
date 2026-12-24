@@ -1,13 +1,16 @@
 #include "elementwise.cuh"
 #include "paged_kv.cuh"
 #include "qkv_epilogue.cuh"
+#include "qkv_fused_append.cuh"
 #include "rmsnorm.cuh"
 #include "rope.cuh"
 #include "tiny_llm/cuda_utils.h"
+#include "transpose_weights.cuh"
+#include "w8a16_matmul.cuh"
 #include <cmath>
+#include <cstring>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
-#include <cstring>
 #include <gtest/gtest.h>
 #include <random>
 // #include <rapidcheck.h>
@@ -2165,6 +2168,141 @@ TEST(QkvEpilogueTest, ContiguousDecodeMatchesBiasRopeAppendChainBitwise) {
     expectHalfBitsEqual(q_ref, q_fused, "contiguous q");
     expectHalfBitsEqual(rk, fk, "contiguous cache_k");
     expectHalfBitsEqual(rv, fv, "contiguous cache_v");
+}
+
+TEST(QkvFusedAppendTest, MatchesProjectionAndAppendChainBitwise) {
+    if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
+    cudaSetDevice(0);
+
+    const int num_q_heads = 2;
+    const int num_kv_heads = 1;
+    const int head_dim = 32;
+    const int half_d = head_dim / 2;
+    const int K = 128;
+    const int group_size = 128;
+    const int scale_rows = (K + group_size - 1) / group_size;
+    const int max_seq = 16;
+    const int rope_pos = 5;
+    const int append_pos = 3;
+    const int q_cols = num_q_heads * head_dim;
+    const int kv_cols = num_kv_heads * head_dim;
+    const int cache_n = max_seq * kv_cols;
+
+    auto random_int8 = [](int n, unsigned seed) {
+        std::mt19937                       gen(seed);
+        std::uniform_int_distribution<int> dist(-127, 127);
+        std::vector<int8_t>                v(n);
+        for (auto &x : v)
+            x = static_cast<int8_t>(dist(gen));
+        return v;
+    };
+    auto random_fp32 = [](int n, unsigned seed, float scale) {
+        std::mt19937                          gen(seed);
+        std::uniform_real_distribution<float> dist(-scale, scale);
+        std::vector<float>                    v(n);
+        for (auto &x : v)
+            x = dist(gen);
+        return v;
+    };
+    auto random_fp16_scaled = [](int n, unsigned seed, float scale) {
+        std::mt19937                          gen(seed);
+        std::uniform_real_distribution<float> dist(-scale, scale);
+        std::vector<half>                     v(n);
+        for (auto &x : v)
+            x = __float2half(dist(gen));
+        return v;
+    };
+
+    const auto q_w = random_int8(K * q_cols, 301);
+    const auto k_w = random_int8(K * kv_cols, 303);
+    const auto v_w = random_int8(K * kv_cols, 307);
+    const auto q_s = random_fp16_scaled(q_cols * scale_rows, 311, 0.05f);
+    const auto k_s = random_fp16_scaled(kv_cols * scale_rows, 313, 0.05f);
+    const auto v_s = random_fp16_scaled(kv_cols * scale_rows, 317, 0.05f);
+    const auto input = random_fp16_scaled(K, 319, 0.5f);
+    const auto q_bias = random_fp16_scaled(q_cols, 331, 0.2f);
+    const auto k_bias = random_fp16_scaled(kv_cols, 337, 0.2f);
+    const auto v_bias = random_fp16_scaled(kv_cols, 347, 0.2f);
+    const auto cos_cache = random_fp32(max_seq * half_d, 349, 1.0f);
+    const auto sin_cache = random_fp32(max_seq * half_d, 353, 1.0f);
+
+    DeviceBuffer<int8_t> d_q_w(K * q_cols), d_k_w(K * kv_cols), d_v_w(K * kv_cols);
+    DeviceBuffer<int8_t> d_q_wp(K * q_cols), d_k_wp(K * kv_cols), d_v_wp(K * kv_cols);
+    DeviceBuffer<half>   d_q_s(q_cols * scale_rows), d_k_s(kv_cols * scale_rows),
+        d_v_s(kv_cols * scale_rows);
+    DeviceBuffer<half> d_q_st(q_cols * scale_rows), d_k_st(kv_cols * scale_rows),
+        d_v_st(kv_cols * scale_rows);
+    d_q_w.copyFromHost(q_w.data(), q_w.size());
+    d_k_w.copyFromHost(k_w.data(), k_w.size());
+    d_v_w.copyFromHost(v_w.data(), v_w.size());
+    d_q_s.copyFromHost(q_s.data(), q_s.size());
+    d_k_s.copyFromHost(k_s.data(), k_s.size());
+    d_v_s.copyFromHost(v_s.data(), v_s.size());
+    kernels::transpose_int8_permuted(d_q_w.data(), d_q_wp.data(), K, q_cols);
+    kernels::transpose_int8_permuted(d_k_w.data(), d_k_wp.data(), K, kv_cols);
+    kernels::transpose_int8_permuted(d_v_w.data(), d_v_wp.data(), K, kv_cols);
+    kernels::transpose_scales(d_q_s.data(), d_q_st.data(), scale_rows, q_cols);
+    kernels::transpose_scales(d_k_s.data(), d_k_st.data(), scale_rows, kv_cols);
+    kernels::transpose_scales(d_v_s.data(), d_v_st.data(), scale_rows, kv_cols);
+
+    DeviceBuffer<half>  d_input(K), d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
+    DeviceBuffer<float> d_cos(cos_cache.size()), d_sin(sin_cache.size());
+    DeviceBuffer<int>   d_rope_pos(1), d_append_pos(1);
+    d_input.copyFromHost(input.data(), input.size());
+    d_q_bias.copyFromHost(q_bias.data(), q_bias.size());
+    d_k_bias.copyFromHost(k_bias.data(), k_bias.size());
+    d_v_bias.copyFromHost(v_bias.data(), v_bias.size());
+    d_cos.copyFromHost(cos_cache.data(), cos_cache.size());
+    d_sin.copyFromHost(sin_cache.data(), sin_cache.size());
+    d_rope_pos.copyFromHost(&rope_pos, 1);
+    d_append_pos.copyFromHost(&append_pos, 1);
+
+    DeviceBuffer<half> q_ref(q_cols), k_ref(kv_cols), v_ref(kv_cols);
+    DeviceBuffer<half> pool_k_ref(cache_n), pool_v_ref(cache_n), pool_k_fused(cache_n),
+        pool_v_fused(cache_n), q_fused(q_cols);
+    cudaMemset(pool_k_ref.data(), 0, cache_n * sizeof(half));
+    cudaMemset(pool_v_ref.data(), 0, cache_n * sizeof(half));
+    cudaMemset(pool_k_fused.data(), 0, cache_n * sizeof(half));
+    cudaMemset(pool_v_fused.data(), 0, cache_n * sizeof(half));
+
+    ASSERT_TRUE(kernels::w8a16_matmul3_same_input_transposed(
+        d_input.data(), d_q_wp.data(), d_q_st.data(), q_ref.data(), q_cols, d_k_wp.data(),
+        d_k_st.data(), k_ref.data(), kv_cols, d_v_wp.data(), d_v_st.data(), v_ref.data(), kv_cols,
+        1, K, group_size));
+    kernels::qkv_bias_rope_append_decode(
+        q_ref.data(), d_q_bias.data(), k_ref.data(), d_k_bias.data(), v_ref.data(), d_v_bias.data(),
+        d_cos.data(), d_sin.data(), d_rope_pos.data(), pool_k_ref.data(), pool_v_ref.data(),
+        d_append_pos.data(), num_q_heads, num_kv_heads, head_dim);
+    ASSERT_TRUE(kernels::fused_qkv_projection_rope_append(
+        d_input.data(), d_q_wp.data(), d_q_st.data(), d_k_wp.data(), d_k_st.data(), d_v_wp.data(),
+        d_v_st.data(), d_q_bias.data(), d_k_bias.data(), d_v_bias.data(), d_cos.data(),
+        d_sin.data(), d_rope_pos.data(), q_fused.data(), pool_k_fused.data(), pool_v_fused.data(),
+        d_append_pos.data(), num_q_heads, num_kv_heads, head_dim, K, group_size));
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    std::vector<half> qr(q_cols), qf(q_cols), kr(cache_n), kf(cache_n), vr(cache_n), vf(cache_n);
+    q_ref.copyToHost(qr.data(), qr.size());
+    q_fused.copyToHost(qf.data(), qf.size());
+    pool_k_ref.copyToHost(kr.data(), kr.size());
+    pool_k_fused.copyToHost(kf.data(), kf.size());
+    pool_v_ref.copyToHost(vr.data(), vr.size());
+    pool_v_fused.copyToHost(vf.data(), vf.size());
+    cudaDeviceSynchronize();
+    expectHalfBitsEqual(qr, qf, "fused qkv q");
+    expectHalfBitsEqual(kr, kf, "fused qkv pool_k");
+    expectHalfBitsEqual(vr, vf, "fused qkv pool_v");
+
+    EXPECT_FALSE(kernels::fused_qkv_projection_rope_append(
+        nullptr, d_q_wp.data(), d_q_st.data(), d_k_wp.data(), d_k_st.data(), d_v_wp.data(),
+        d_v_st.data(), d_q_bias.data(), d_k_bias.data(), d_v_bias.data(), d_cos.data(),
+        d_sin.data(), d_rope_pos.data(), q_fused.data(), pool_k_fused.data(), pool_v_fused.data(),
+        d_append_pos.data(), num_q_heads, num_kv_heads, head_dim, K, group_size));
+    EXPECT_FALSE(kernels::fused_qkv_projection_rope_append(
+        d_input.data(), d_q_wp.data(), d_q_st.data(), d_k_wp.data(), d_k_st.data(), d_v_wp.data(),
+        d_v_st.data(), d_q_bias.data(), d_k_bias.data(), d_v_bias.data(), d_cos.data(),
+        d_sin.data(), d_rope_pos.data(), q_fused.data(), pool_k_fused.data(), pool_v_fused.data(),
+        d_append_pos.data(), num_q_heads, num_kv_heads, head_dim + 1, K, group_size));
 }
 
 TEST(PagedKvTest, PagedGatherKVMatchesSeparateKernels) {

@@ -75,3 +75,6 @@ bias 但仍需收益、或出现跨层 epilogue 融合方案。与
 互链：本篇吸收那两个局部融合在 decode epilogue 中的收益，但不删除它们的独立 API；
 与 [2026-12-22-m1-fused-projections-arch-gated](2026-12-22-m1-fused-projections-arch-gated.md)
 同属“kernel 数是唯一结构性杠杆”的 decode 融合路线。
+
+后续 continuous M=1 路径已将 QKV projection 与 RoPE/append epilogue 融合为单 kernel，见
+[continuous M=1 fused QKV+RoPE append](./2026-12-24-continuous-m1-fused-qkv-rope-append.md)。

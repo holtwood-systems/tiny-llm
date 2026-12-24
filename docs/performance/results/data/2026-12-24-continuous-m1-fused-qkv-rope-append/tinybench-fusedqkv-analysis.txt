@@ -1,0 +1,10 @@
+short 0 base 1.56284 fused 1.54817 delta% -0.9387
+short 1 base 1.54677 fused 1.52271 delta% -1.5555
+short 2 base 1.57612 fused 1.55516 delta% -1.3298
+short 3 base 1.56397 fused 1.56805 delta% 0.2609
+short n 4 median -1.1343 mean -0.8908 neg 3 range -1.555 0.261
+long 0 base 1.60235 fused 1.59307 delta% -0.5791
+long 1 base 1.63275 fused 1.61998 delta% -0.7821
+long 2 base 1.62169 fused 1.61523 delta% -0.3983
+long 3 base 1.58667 fused 1.61319 delta% 1.6714
+long n 4 median -0.4887 mean -0.022 neg 3 range -0.782 1.671
