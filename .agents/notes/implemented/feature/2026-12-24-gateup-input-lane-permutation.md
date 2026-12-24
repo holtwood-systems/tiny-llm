@@ -50,6 +50,9 @@ path 使用 `norm_output` 双写 + laneinput GEMV：
 重映射 output 阶段使 permuted 写变为 `uint2` coalesced store，不改 sum 归约或本
 laneinput gate/up 消费契约。
 
+后续 pair-tail input 尝试因 producer 成本与 B=4 退化被否决，见
+[gate/up pair-tail rejected](../../rejected/feature/2026-12-24-gateup-pairtail-input.md)。
+
 ## Alternatives considered
 
 - **继续优化 gate/up input preload/manual pipeline** — 最强理由是不需要跨 kernel layout；

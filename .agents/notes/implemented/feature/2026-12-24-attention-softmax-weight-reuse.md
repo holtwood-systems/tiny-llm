@@ -58,6 +58,13 @@ decode 不是收益对象，production TPOT/TTFT 未做也不应做端到端声�
 变化，或 combine/partial 被重写为单 kernel，应重测“split 也复用”；不要凭本项单遍收益
 直接推广。
 
+后续内层负证据（均真实模型退化并回退）：shared-Q `uint4` 读取、split partial 权重
+寄存器+shfl 广播、V-loop `#pragma unroll 4`、q_smem 存 float；见
+[shared-Q](../../rejected/feature/2026-12-24-attention-qk-vector-q-smem.md)、
+[shfl broadcast](../../rejected/feature/2026-12-24-attention-shfl-weight-broadcast.md)、
+[V-loop unroll](../../rejected/feature/2026-12-24-attention-vloop-unroll.md)、
+[q_smem float](../../rejected/feature/2026-12-24-attention-q-smem-float.md)。
+
 ## Verification
 
 - fixed-input 跨版本 probe：连续 decode 单遍与 split1/4/8/16、paged decode 单遍与
