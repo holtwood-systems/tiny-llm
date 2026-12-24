@@ -1,0 +1,4 @@
+file head_violations current_violations
+src/transformer.cpp 17 16
+tests/test_ffi_paged_dispatch.cpp 0 0
+note: repository has pre-existing whole-file format debt; gate used here is no regression versus HEAD on touched files

@@ -10,6 +10,10 @@ paged decode 默认仍是 legacy gather + 单遍 attention。RTX 5070 Ti 与 RTX
 
 默认配置改为组合：`TLLM_PAGED_ATTENTION` 未设置时等价于 `auto/direct`，`TLLM_ATTN_SPLITKV` 未设置且实际走 direct/auto 时为 8；显式选择 `legacy` 时未设置的 split 仍为 1，使单点 rollback 保留旧行为。显式 split 取值仍覆盖默认；`num_splits=1` 的单遍锚点保留。选择 8 而非 16 是保守折中：RTX 4090 上 direct_splitkv=8 在所有测量 shape 均快于 legacy 单遍，同时短窗口固定开销低于 16。
 
+后续例外（RTX 5070 Ti 证据）：paged batch `batch==8` 且实际走 batched fused split-KV
+时默认改为 split4；B=2/B=4、scalar/continuous/legacy 与显式 env 覆盖保持本文语义。
+见 [batch-8 paged decode default split-KV=4](./2026-12-24-batch8-splitkv4-default.md)。
+
 ## Alternatives considered
 
 - **保持 legacy+单遍默认** — 数值语义最保守；但 RTX 4090 上 direct_splitkv=8 对所有测量 shape 都快 1.37×–4.83×，继续默认会放弃已验证收益，否决。

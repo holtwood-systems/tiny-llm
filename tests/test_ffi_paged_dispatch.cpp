@@ -821,6 +821,79 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMatchesScalarThroughCAbi) {
     EXPECT_EQ(batched, scalar);
 }
 
+// B=8 默认 split 选择：B=8 应等价显式 split4；B=4 仍应等价显式 split8。
+// 用完整 C ABI 输出严格比较锁定默认路由，且两次运行都覆盖 eager + graph replay。
+TEST_F(FfiPagedDispatchTest, Batch8DefaultSplitKvMatchesExplicitSplit4) {
+    EnvGuard bd("TLLM_BATCH_DECODE"), paged("TLLM_PAGED_ATTENTION"), splitkv("TLLM_ATTN_SPLITKV");
+    bd.set("1");
+    paged.unset();
+
+    auto run = [&](int batch, const char *explicit_split) {
+        if (explicit_split != nullptr) {
+            splitkv.set(explicit_split);
+        } else {
+            splitkv.unset();
+        }
+        auto h = loadPaged(model_path_.c_str());
+        EXPECT_NE(h, nullptr);
+        constexpr int kPrompt = 16;
+        int           blocks[8][2] = {};
+        for (int s = 0; s < 8; ++s) {
+            blocks[s][0] = 2 * s;
+            blocks[s][1] = 2 * s + 1;
+        }
+        for (int s = 0; s < batch; ++s) {
+            EXPECT_EQ(tinyllm_allocate_sequence(h.get(), s, 32), 0);
+            std::vector<int> prompt(kPrompt), pos(kPrompt);
+            for (int i = 0; i < kPrompt; ++i) {
+                prompt[i] = (i * 5 + s) % kVocab;
+                pos[i] = i;
+            }
+            int           sid = s, lens = kPrompt, nb = 1, next = -1;
+            unsigned char pre = 1;
+            EXPECT_EQ(tinyllm_step(h.get(), &sid, prompt.data(), pos.data(), &lens, blocks[s], &nb,
+                                   &pre, 1, &next, nullptr, 0, seq_status),
+                      0);
+            EXPECT_EQ(seq_status[0], TLLM_SEQ_OK);
+        }
+        std::vector<int> outputs;
+        for (int step = 0; step < 2; ++step) {
+            int              sids[8], toks[8], positions[8], lens[8], nbs[8], next[8];
+            unsigned char    dec[8];
+            std::vector<int> flat;
+            for (int s = 0; s < batch; ++s) {
+                sids[s] = s;
+                toks[s] = kFeedToken;
+                positions[s] = kPrompt + step;
+                lens[s] = 1;
+                nbs[s] = 2;
+                flat.push_back(blocks[s][0]);
+                flat.push_back(blocks[s][1]);
+                next[s] = -1;
+                dec[s] = 0;
+            }
+            EXPECT_EQ(tinyllm_step(h.get(), sids, toks, positions, lens, flat.data(), nbs, dec,
+                                   batch, next, nullptr, 0, seq_status),
+                      0);
+            for (int s = 0; s < batch; ++s) {
+                EXPECT_EQ(seq_status[s], TLLM_SEQ_OK);
+                outputs.push_back(next[s]);
+            }
+        }
+        for (int s = 0; s < batch; ++s) {
+            EXPECT_EQ(tinyllm_free_sequence(h.get(), s), 0);
+        }
+        return outputs;
+    };
+
+    const auto b8_default = run(8, nullptr);
+    const auto b8_split4 = run(8, "4");
+    EXPECT_EQ(b8_default, b8_split4);
+    const auto b4_default = run(4, nullptr);
+    const auto b4_split8 = run(4, "8");
+    EXPECT_EQ(b4_default, b4_split8);
+}
+
 // 混合 prefill+decode step：decode 行夹在 prefill 两侧（槽位 0/2），
 // 通过校验的 decode-only 行数 B=2 仍命中批量路径。该用例锁定预扫描与
 // 主循环的 input_tokens/block_tables 扁平偏移一致，并覆盖 d_batch_slots

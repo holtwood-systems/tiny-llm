@@ -1,0 +1,19 @@
+RTX 5070 Ti, Qwen2.5-0.5B Q4_K_M, prompt448 paged batch eager CUPTI
+median us/step across 8 measured decode steps; attention batch splitkv segment + total
+
+B=8
+split=2  attention=544.117 total=2070.256 kernels=199
+split=4  attention=381.322 total=1901.924 kernels=199
+split=8  attention=424.973 total=1948.934 kernels=199
+split=16 attention=570.911 total=2096.345 kernels=199
+split=32 attention=861.310 total=2385.579 kernels=199
+
+B=4
+split=2 attention=511.216 total=1850.810 kernels=198
+split=4 attention=319.064 total=1655.130 kernels=198
+split=8 attention=251.703 total=1591.407 kernels=198
+
+B=2
+split=2 attention=501.286 total=1872.711 kernels=198
+split=4 attention=295.211 total=1668.527 kernels=198
+split=8 attention=231.507 total=1603.104 kernels=198
