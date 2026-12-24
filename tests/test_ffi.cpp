@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 #include <gtest/gtest.h>
@@ -459,6 +460,92 @@ TEST(ExecutionCommonTest, BatchFinalNormAndLogitsMatchPerRow) {
     for (size_t i = 0; i < batch_logits.size(); ++i) {
         EXPECT_NEAR(__half2float(batch_logits[i]), __half2float(row_logits[i]), 1e-2f)
             << "batch logits[" << i << "] differs";
+    }
+}
+
+TEST(ExecutionCommonTest, BatchLaneInputHelperMatchesStandardPostprocessBitwise) {
+    int         device_count = 0;
+    cudaError_t cuda_error = cudaGetDeviceCount(&device_count);
+    if (cuda_error != cudaSuccess || device_count == 0) {
+        GTEST_SKIP() << "No CUDA device available";
+    }
+
+    constexpr int rows = 8;
+    constexpr int hidden_dim = 896;
+    constexpr int vocab_size = 1021;
+
+    tiny_llm::ModelConfig config;
+    config.hidden_dim = hidden_dim;
+    config.vocab_size = vocab_size;
+    config.rms_norm_eps = 1e-5f;
+
+    std::mt19937                          gen(91);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+
+    std::vector<half> final_norm(hidden_dim, __float2half(1.0f));
+    std::vector<half> lm_head(static_cast<size_t>(hidden_dim) * vocab_size);
+    std::vector<half> lm_head_t(static_cast<size_t>(vocab_size) * hidden_dim);
+    for (int k = 0; k < hidden_dim; ++k) {
+        for (int v = 0; v < vocab_size; ++v) {
+            const half value = __float2half(dist(gen));
+            lm_head[static_cast<size_t>(k) * vocab_size + v] = value;
+            lm_head_t[static_cast<size_t>(v) * hidden_dim + k] = value;
+        }
+    }
+
+    tiny_llm::DeviceBuffer<half> d_final_norm(hidden_dim);
+    tiny_llm::DeviceBuffer<half> d_lm_head(lm_head.size());
+    tiny_llm::DeviceBuffer<half> d_lm_head_t(lm_head_t.size());
+    d_final_norm.copyFromHost(final_norm.data(), final_norm.size());
+    d_lm_head.copyFromHost(lm_head.data(), lm_head.size());
+    d_lm_head_t.copyFromHost(lm_head_t.data(), lm_head_t.size());
+
+    tiny_llm::ModelWeights weights;
+    weights.final_norm_weight = d_final_norm.data();
+    weights.lm_head_fp16 = d_lm_head.data();
+    weights.lm_head_fp16_t = d_lm_head_t.data();
+
+    std::vector<half> host_hidden(static_cast<size_t>(rows) * hidden_dim);
+    for (auto &value : host_hidden) {
+        value = __float2half(dist(gen));
+    }
+
+    tiny_llm::DeviceBuffer<half> d_hidden_standard(host_hidden.size());
+    tiny_llm::DeviceBuffer<half> d_hidden_laneinput(host_hidden.size());
+    tiny_llm::DeviceBuffer<half> d_hidden_perm(host_hidden.size());
+    tiny_llm::DeviceBuffer<half> d_logits_standard(static_cast<size_t>(rows) * vocab_size);
+    tiny_llm::DeviceBuffer<half> d_logits_laneinput(static_cast<size_t>(rows) * vocab_size);
+    d_hidden_standard.copyFromHost(host_hidden.data(), host_hidden.size());
+    d_hidden_laneinput.copyFromHost(host_hidden.data(), host_hidden.size());
+
+    tiny_llm::finalNormAndComputeLogitsBatch(d_hidden_standard.data(), rows, weights, config,
+                                             d_logits_standard.data());
+    tiny_llm::finalNormAndComputeLogitsBatch(d_hidden_laneinput.data(), rows, weights, config,
+                                             d_logits_laneinput.data(), 0, d_hidden_perm.data());
+    cudaDeviceSynchronize();
+
+    std::vector<half> logits_standard(d_logits_standard.size());
+    std::vector<half> logits_laneinput(d_logits_laneinput.size());
+    std::vector<half> normalized(host_hidden.size());
+    std::vector<half> permuted(host_hidden.size());
+    d_logits_standard.copyToHost(logits_standard.data(), logits_standard.size());
+    d_logits_laneinput.copyToHost(logits_laneinput.data(), logits_laneinput.size());
+    d_hidden_laneinput.copyToHost(normalized.data(), normalized.size());
+    d_hidden_perm.copyToHost(permuted.data(), permuted.size());
+    cudaDeviceSynchronize();
+
+    for (size_t i = 0; i < logits_standard.size(); ++i) {
+        ASSERT_EQ(memcmp(&logits_standard[i], &logits_laneinput[i], sizeof(half)), 0)
+            << "laneinput helper logits bitwise mismatch at flat idx " << i;
+    }
+    for (int row = 0; row < rows; ++row) {
+        for (int k = 0; k < hidden_dim; ++k) {
+            const size_t r = static_cast<size_t>(k);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            const size_t base = static_cast<size_t>(row) * hidden_dim;
+            ASSERT_EQ(memcmp(&permuted[base + pos], &normalized[base + k], sizeof(half)), 0)
+                << "laneinput scratch is not a pure permuted copy at row " << row << " k " << k;
+        }
     }
 }
 

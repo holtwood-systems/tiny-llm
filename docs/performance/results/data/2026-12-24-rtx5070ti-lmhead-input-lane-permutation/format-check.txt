@@ -1,0 +1,9 @@
+file head_violations current_violations
+include/tiny_llm/execution_common.h 0 0
+kernels/w8a16_matmul.cu 40 40
+kernels/w8a16_matmul.cuh 0 0
+src/execution_common.cpp 1 0
+src/ffi.cpp 1 0
+tests/test_ffi.cpp 0 0
+tests/test_w8a16_matmul.cu 7 7
+note: repository has pre-existing whole-file format debt; gate used here is no regression versus HEAD on touched files

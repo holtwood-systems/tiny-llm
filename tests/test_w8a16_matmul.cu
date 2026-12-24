@@ -1076,6 +1076,78 @@ TEST_F(W8A16MatMulTest, Fp16SmallMRowsAreBitwiseIdenticalToM1Rows) {
         EXPECT_EQ(a[i], b[i]) << "fp16 small-M diverged at " << i;
 }
 
+static void expectFp16LaneInputMatchesStandardTransposed(int N, int K) {
+    constexpr int                         M = 8;
+    std::mt19937                          gen(1000 + N + K);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    std::vector<half>                     input(static_cast<size_t>(M) * K);
+    std::vector<half>                     weight_t(static_cast<size_t>(N) * K);
+    for (auto &v : input)
+        v = __float2half(dist(gen));
+    for (auto &v : weight_t)
+        v = __float2half(dist(gen));
+    std::vector<half> input_p = permuteInputLaneRows(input, M, K);
+    std::vector<half> weight(static_cast<size_t>(K) * N, __float2half(0.0f));
+
+    DeviceBuffer<half> d_input(M * K), d_input_p(M * K), d_weight(K * N), d_weight_t(N * K);
+    DeviceBuffer<half> d_ref(M * N), d_out(M * N);
+    d_input.copyFromHost(input.data(), input.size());
+    d_input_p.copyFromHost(input_p.data(), input_p.size());
+    d_weight.copyFromHost(weight.data(), weight.size());
+    d_weight_t.copyFromHost(weight_t.data(), weight_t.size());
+
+    fp16_matmul(d_input.data(), d_weight.data(), d_weight_t.data(), d_ref.data(), M, N, K);
+    ASSERT_TRUE(fp16_matmul_laneinput_transposed(d_input_p.data(), d_weight_t.data(), d_out.data(),
+                                                 M, N, K));
+    cudaDeviceSynchronize();
+
+    std::vector<half> ref(M * N), out(M * N);
+    d_ref.copyToHost(ref.data(), ref.size());
+    d_out.copyToHost(out.data(), out.size());
+    cudaDeviceSynchronize();
+    int mismatches = 0;
+    for (size_t i = 0; i < ref.size(); ++i) {
+        if (memcmp(&ref[i], &out[i], sizeof(half)) != 0) {
+            if (mismatches < 4)
+                ADD_FAILURE() << "fp16 laneinput mismatch at idx " << i << " (N=" << N << ",K=" << K
+                              << "): ref=" << __half2float(ref[i])
+                              << " laneinput=" << __half2float(out[i]);
+            ++mismatches;
+        }
+    }
+    EXPECT_EQ(mismatches, 0) << "N=" << N << " K=" << K;
+}
+
+TEST_F(W8A16MatMulTest, Fp16LaneInputSmallMMatchesStandardTransposedBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "fp16 small-M laneinput is gated to cc 12.x";
+    }
+    expectFp16LaneInputMatchesStandardTransposed(1021, 896);
+    expectFp16LaneInputMatchesStandardTransposed(512, 256);
+}
+
+TEST_F(W8A16MatMulTest, Fp16LaneInputSmallMRejectsNonConforming) {
+    constexpr int      M = 8, K = 256, N = 128;
+    DeviceBuffer<half> input_p(M * K), weight_t(N * K), output(M * N);
+    EXPECT_FALSE(
+        fp16_matmul_laneinput_transposed(nullptr, weight_t.data(), output.data(), M, N, K));
+    EXPECT_FALSE(fp16_matmul_laneinput_transposed(input_p.data(), nullptr, output.data(), M, N, K));
+    EXPECT_FALSE(
+        fp16_matmul_laneinput_transposed(input_p.data(), weight_t.data(), nullptr, M, N, K));
+    EXPECT_FALSE(
+        fp16_matmul_laneinput_transposed(input_p.data(), weight_t.data(), input_p.data(), M, N, K));
+    EXPECT_FALSE(fp16_matmul_laneinput_transposed(input_p.data(), weight_t.data(), output.data(), M,
+                                                  N, 320));
+    for (int unsupported_m : {1, 2, 4}) {
+        EXPECT_FALSE(fp16_matmul_laneinput_transposed(input_p.data(), weight_t.data(),
+                                                      output.data(), unsupported_m, N, K));
+    }
+}
+
 // fp16_matmul 转置快路径：与旧 m1 路径一致（bitwise，同一归约顺序）。
 TEST_F(W8A16MatMulTest, Fp16MatmulTransposedMatchesUntransposed) {
     int M = 1, K = 128, N = 1024;

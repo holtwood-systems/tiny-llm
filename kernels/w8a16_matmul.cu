@@ -225,6 +225,55 @@ __global__ void fp16_matmul_smallm_transposed_kernel(const half *__restrict__ in
     }
 }
 
+// FP16 small-M lane-input 转置快路径：input_p 已按 128-k lane permutation
+// 排列，weight_t 仍保持原 [N,K] logical layout。每个 lane 的 k 子集、
+// k 升序累加、warp tree reduction 与最终 half round 都和
+// fp16_matmul_smallm_transposed_kernel 完全相同；差异只是 input 用一次
+// 8-byte load 取得 j=0..3 的 activation，weight 仍 scalar/coalesced 读取。
+template <int MVAL>
+__global__ void fp16_matmul_smallm_laneinput_transposed_kernel(const half *__restrict__ input_p,
+                                                               const half *__restrict__ weight_t,
+                                                               half *__restrict__ output, int N,
+                                                               int K) {
+    const int warps_per_block = blockDim.x / 32;
+    const int col = blockIdx.x * warps_per_block + (threadIdx.x / 32);
+    if (col >= N) return;
+    const int lane = threadIdx.x & 31;
+    float     acc[MVAL];
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m)
+        acc[m] = 0.0f;
+
+    const int ngroups = K / 128;
+    for (int g = 0; g < ngroups; ++g) {
+        float xv[MVAL][4];
+#pragma unroll
+        for (int m = 0; m < MVAL; ++m) {
+            const half *xbase = input_p + (size_t)m * K + 128 * g + 4 * lane;
+            const uint2 packed = *reinterpret_cast<const uint2 *>(xbase);
+            const half2 x01 = *reinterpret_cast<const half2 *>(&packed.x);
+            const half2 x23 = *reinterpret_cast<const half2 *>(&packed.y);
+            xv[m][0] = __half2float(x01.x);
+            xv[m][1] = __half2float(x01.y);
+            xv[m][2] = __half2float(x23.x);
+            xv[m][3] = __half2float(x23.y);
+        }
+#pragma unroll
+        for (int j = 0; j < 4; ++j) {
+            const int   k = 128 * g + lane + 32 * j;
+            const float w = __half2float(weight_t[(size_t)col * K + k]);
+#pragma unroll
+            for (int m = 0; m < MVAL; ++m)
+                acc[m] += xv[m][j] * w;
+        }
+    }
+#pragma unroll
+    for (int m = 0; m < MVAL; ++m) {
+        const float sum = warp_reduce_sum(acc[m]);
+        if (lane == 0) output[(size_t)m * N + col] = __float2half(sum);
+    }
+}
+
 void fp16_matmul(const half *input, const half *weight, half *output, int M, int N, int K,
                  cudaStream_t stream) {
     fp16_matmul(input, weight, /*weight_t=*/nullptr, output, M, N, K, stream);
@@ -269,6 +318,40 @@ void fp16_matmul(const half *input, const half *weight, const half *weight_t, ha
     }
 
     fp16_matmul_reference(input, weight, output, M, N, K, stream);
+}
+
+bool fp16_matmul_laneinput_transposed(const half *input_p, const half *weight_t, half *output,
+                                      int M, int N, int K, cudaStream_t stream) {
+    if (input_p == nullptr || weight_t == nullptr || output == nullptr || output == input_p ||
+        M <= 0 || N <= 0 || K <= 0 || (K % 128) != 0) {
+        return false;
+    }
+
+    // 目前只有 RTX 5070 Ti/sm_120、M=8 有真实模型与 isolated prototype 证据。
+    // M=4 已贴近纯读地板，pack 成本只会侵蚀收益；M=1/2 不在本 contract 内。
+    static const int cc_major = [] {
+        int device = 0;
+        int major = 0;
+        if (cudaGetDevice(&device) == cudaSuccess &&
+            cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) ==
+                cudaSuccess) {
+            return major;
+        }
+        return 0;
+    }();
+    if (cc_major != 12) {
+        return false;
+    }
+
+    constexpr int WARPS_PER_BLOCK = 4;
+    dim3          block(WARPS_PER_BLOCK * 32);
+    dim3          grid((N + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK);
+    if (M == 8) {
+        fp16_matmul_smallm_laneinput_transposed_kernel<8>
+            <<<grid, block, 0, stream>>>(input_p, weight_t, output, N, K);
+        return true;
+    }
+    return false;
 }
 
 // W8A16 reference kernel (simple but correct)

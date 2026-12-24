@@ -81,9 +81,10 @@ struct TinyLlmHandleImpl {
     tiny_llm::DeviceBuffer<int>  d_tokens;   // token ids 上传缓冲（gather 需 device 指针）
     tiny_llm::DeviceBuffer<int>  decode_len; // 任务 3.1：decode 可见 KV 长度 (device int)
     tiny_llm::DeviceBuffer<int>  rope_pos;   // 任务 3.2：RoPE 起始位置 (device int)
-    tiny_llm::DeviceBuffer<int>  d_next_tokens;  // normal greedy 的逐序列 device 输出
-    tiny_llm::DeviceBuffer<half> d_batch_hidden; // [batch, hidden] 的末层状态
-    tiny_llm::DeviceBuffer<half> d_batch_logits; // [batch, vocab] 的末端 logits
+    tiny_llm::DeviceBuffer<int>  d_next_tokens;       // normal greedy 的逐序列 device 输出
+    tiny_llm::DeviceBuffer<half> d_batch_hidden;      // [batch, hidden] 的末层状态
+    tiny_llm::DeviceBuffer<half> d_batch_hidden_perm; // [<=8, hidden] LM head laneinput scratch
+    tiny_llm::DeviceBuffer<half> d_batch_logits;      // [batch, vocab] 的末端 logits
     std::unordered_map<int, SeqState> sequences;
 
     // ── 分页 KV（策略 1，max_num_blocks > 0）──
@@ -833,6 +834,10 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
             if (h->d_batch_hidden.size() < batch_size * h->config.hidden_dim) {
                 h->d_batch_hidden = tiny_llm::DeviceBuffer<half>(batch_size * h->config.hidden_dim);
             }
+            if (h->d_batch_hidden_perm.size() < batch_size * h->config.hidden_dim) {
+                h->d_batch_hidden_perm =
+                    tiny_llm::DeviceBuffer<half>(batch_size * h->config.hidden_dim);
+            }
             if (h->d_batch_logits.size() < batch_size * h->config.vocab_size) {
                 h->d_batch_logits = tiny_llm::DeviceBuffer<half>(batch_size * h->config.vocab_size);
             }
@@ -1173,9 +1178,9 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
     // 全部序列失败时跳过批量后处理（next_tokens 无有效槽位）。
     if (batch_device_postprocess && ok_count > 0) {
         try {
-            tiny_llm::finalNormAndComputeLogitsBatch(h->d_batch_hidden.data(), num_sequences,
-                                                     h->weights, h->config,
-                                                     h->d_batch_logits.data(), h->stream);
+            tiny_llm::finalNormAndComputeLogitsBatch(
+                h->d_batch_hidden.data(), num_sequences, h->weights, h->config,
+                h->d_batch_logits.data(), h->stream, h->d_batch_hidden_perm.data());
             tiny_llm::kernels::greedy_argmax_batch(h->d_batch_logits.data(), num_sequences,
                                                    h->config.vocab_size, h->d_next_tokens.data(),
                                                    h->stream);

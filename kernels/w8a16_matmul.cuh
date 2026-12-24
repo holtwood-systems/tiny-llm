@@ -214,6 +214,16 @@ void fp16_matmul(const half *__restrict__ input,    // [M, K] FP16
                  half *__restrict__ output,         // [M, N] FP16
                  int M, int N, int K, cudaStream_t stream = 0);
 
+// lane-permuted input 的 FP16 small-M transposed 变体。input_p 必须已经按
+// small-M lane permutation 排列；weight_t 仍保持原 [N,K] logical layout。
+// 数值契约与 fp16_matmul 的 small-M transposed 路径完全相同，仅 input
+// 读取变为每 128-k group 每行一次 8-byte load。当前仅 cc12/M=8 有生产
+// 证据；不支持时返回 false，调用方必须回退标准 input。
+bool fp16_matmul_laneinput_transposed(const half *__restrict__ input_p,  // [M,K] lane-permuted
+                                      const half *__restrict__ weight_t, // [N,K] FP16
+                                      half *__restrict__ output,         // [M,N] FP16
+                                      int M, int N, int K, cudaStream_t stream = 0);
+
 // FP16 baseline for accuracy comparison
 void fp16_matmul_reference(const half *input, const half *weight, half *output, int M, int N, int K,
                            cudaStream_t stream = 0);
