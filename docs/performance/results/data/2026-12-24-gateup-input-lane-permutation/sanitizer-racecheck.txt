@@ -1,0 +1,22 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = RMSNormTest.FusedAddRMSNormDualWrite*:W8A16MatMulTest.GateUpSiluLaneInput*
+[==========] Running 4 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 2 tests from RMSNormTest
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise (344 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming (0 ms)
+[----------] 2 tests from RMSNormTest (344 ms total)
+
+[----------] 2 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise (250 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming (0 ms)
+[----------] 2 tests from W8A16MatMulTest (251 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 2 test suites ran. (595 ms total)
+[  PASSED  ] 4 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

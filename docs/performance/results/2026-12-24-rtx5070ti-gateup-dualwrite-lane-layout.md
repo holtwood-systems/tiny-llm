@@ -156,12 +156,13 @@ eager device-time 同向的较弱证据，不能写成“稳定 -1.84%”。
 - 若找到按 block 聚合 permuted 输出并改善写局部性的办法，B=4 可能获得更稳定收益；
   必须用真实模型 CUPTI 与 paired wall 双重验证。
 - 若要启用 M=1/2，必须重新证明 laneinput GEMV 本身在小 M 下不退化；仅消除 pack 不够。
-- oproj input permutation 仍是独立候选，不能复用本文 down-specific producer/consumer
-  证据。
-- dualwrite instantiation 的静态 LDG 形态差异提示 gate/up main loop 可能还有 input-load
-  reuse/codegen 空间；这只是重访线索，不能把静态 SASS 计数直接当因果证据。若后续
-  能让 attention output/residual producer 也安全双写 lane-permuted hidden layout，还可
-  单独评估 gate/up 输入向量化，但那属于新的跨层布局契约。
+- oproj input permutation 已由
+  [后续报告](2026-12-24-rtx5070ti-oproj-input-lane-permutation.md) 独立闭合；不能复用
+  本文 down-specific producer/consumer 证据解释其结果。
+- dualwrite instantiation 的静态 LDG 形态差异曾提示 gate/up main loop 可能还有 input-load
+  reuse/codegen 空间；该线索已由
+  [后续 gate/up input lane-permutation 报告](2026-12-24-rtx5070ti-gateup-input-lane-permutation.md)
+  独立验证，但不能把静态 SASS 计数直接当本文因果证据。
 
 ## 8. 数据索引
 

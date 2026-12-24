@@ -1,0 +1,34 @@
+SASS/resource comparison for gate/up input lane-permutation
+objects: baseline a8a6c19 archive, pre-format measurement build, final post-format build
+scope: named production-relevant kernels only; static context, not independent performance proof
+note: final host build includes exact-start input/output alias validation; device SASS remains unchanged
+
+baseline a8a6c19 vs final post-format existing-kernel SASS:
+  standard gateup M8 dualwrite     identical (339368 bytes text)
+  standard gateup M4 dualwrite     identical (202168 bytes text)
+  qkv fused M8                     identical (122784 bytes text)
+  qkv fused M4                     identical (78720 bytes text)
+  down laneinput residual M8       identical (106402 bytes text)
+  down laneinput residual M4       identical (69442 bytes text)
+  oproj laneinput M8               identical (101353 bytes text)
+  oproj laneinput M4               identical (66073 bytes text)
+
+pre-format measurement vs final post-format new-kernel SASS:
+  laneinput gateup M8 dualwrite    identical (331634 bytes text)
+  laneinput gateup M4 dualwrite    identical (198338 bytes text)
+
+register/resource usage in final w8a16 object:
+  Function _ZN8tiny_llm7kernels47w8a16_matmul_smallm_gateup_silu_permuted_kernelILi8ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:48 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+  Function _ZN8tiny_llm7kernels57w8a16_matmul_smallm_gateup_silu_laneinput_permuted_kernelILi8ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:48 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+  Function _ZN8tiny_llm7kernels57w8a16_matmul_smallm_gateup_silu_laneinput_permuted_kernelILi4ELb1EEEvPK6__halfPKaS4_S6_S4_PS2_S7_iii:
+  REG:48 STACK:0 SHARED:0 LOCAL:0 CONSTANT[0]:964 TEXTURE:0 SURFACE:0 SAMPLER:0
+
+static LDG instruction shape for M=8 dual-write gate/up kernels:
+  standard   LDG variants {'LDG.E': 2, 'LDG.E.U16': 34}; FFMA lines 236
+  laneinput  LDG variants {'LDG.E': 2, 'LDG.E.64': 8, 'LDG.E.U16': 2}; FFMA lines 236
+
+rmsnorm original/dualwrite pre/post format SASS identity:
+  dualwrite  identical (138779 bytes text)
+  original   identical (121486 bytes text)

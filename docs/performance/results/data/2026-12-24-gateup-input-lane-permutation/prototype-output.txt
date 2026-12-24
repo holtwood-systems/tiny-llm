@@ -1,0 +1,14 @@
+# gate/up laneinput isolated 24-layer cold-weight CUDA Graph prototype
+# shape: M=8,K=896,N=4864,gs=128, 24 distinct weight sets; input pack/producer cost excluded
+## run 1
+standard_ms,0.511776,0.516256
+laneinput_ms,0.425472,0.429920
+speedup,1.2028,1.2008
+## run 2
+standard_ms,0.512192,0.514144
+laneinput_ms,0.426528,0.430784
+speedup,1.2008,1.1935
+## run 3
+standard_ms,0.512512,0.514784
+laneinput_ms,0.425952,0.430656
+speedup,1.2032,1.1953

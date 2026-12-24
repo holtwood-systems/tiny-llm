@@ -205,5 +205,82 @@ void add_rmsnorm_inplace(half *x, const half *add, const half *weight, half *out
                                                                       hidden_dim, eps);
 }
 
+// Dual-write variant of add_rmsnorm_inplace. The standard output remains the
+// authoritative RMSNorm result; output_lane_permuted is a pure layout copy of
+// the same rounded half bits for small-M laneinput GEMV consumers.
+__global__ void add_rmsnorm_inplace_dualwrite_kernel(
+    half *__restrict__ x, const half *__restrict__ add, const half *__restrict__ weight,
+    half *__restrict__ output, half *__restrict__ output_lane_permuted, int hidden_dim, float eps) {
+    int row = blockIdx.x;
+    int tid = threadIdx.x;
+    int block_size = blockDim.x;
+
+    half       *data = x + row * hidden_dim;
+    const half *residual = add + row * hidden_dim;
+    half       *y = output + row * hidden_dim;
+    half       *yp = output_lane_permuted + row * hidden_dim;
+
+    float sum_sq = 0.0f;
+    for (int i = tid; i < hidden_dim; i += block_size) {
+        float a = __half2float(data[i]);
+        float b = __half2float(residual[i]);
+        half  updated = __float2half(a + b);
+        data[i] = updated;
+        float val = __half2float(updated);
+        sum_sq += val * val;
+    }
+
+    __shared__ float shared_mem[32];
+    sum_sq = warp_reduce_sum(sum_sq);
+
+    int lane = tid % 32;
+    int warp_id = tid / 32;
+    if (lane == 0) {
+        shared_mem[warp_id] = sum_sq;
+    }
+    __syncthreads();
+
+    int num_warps = (block_size + 31) / 32;
+    if (warp_id == 0) {
+        sum_sq = (lane < num_warps) ? shared_mem[lane] : 0.0f;
+        sum_sq = warp_reduce_sum(sum_sq);
+    }
+
+    __shared__ float rms_inv;
+    if (tid == 0) {
+        float mean_sq = sum_sq / hidden_dim;
+        rms_inv = rsqrtf(mean_sq + eps);
+    }
+    __syncthreads();
+
+    for (int i = tid; i < hidden_dim; i += block_size) {
+        float      val = __half2float(data[i]);
+        float      w = __half2float(weight[i]);
+        const half normalized = __float2half(val * rms_inv * w);
+        y[i] = normalized;
+        const size_t r = static_cast<size_t>(i);
+        const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+        yp[pos] = normalized;
+    }
+}
+
+bool add_rmsnorm_inplace_dualwrite(half *x, const half *add, const half *weight, half *output,
+                                   half *output_lane_permuted, int batch_size, int hidden_dim,
+                                   float eps, cudaStream_t stream) {
+    if (batch_size <= 0 || hidden_dim <= 0 || x == nullptr || add == nullptr || weight == nullptr ||
+        output == nullptr || output_lane_permuted == nullptr || output_lane_permuted == output ||
+        (hidden_dim % 128) != 0) {
+        return false;
+    }
+
+    int block_size = 256;
+    if (hidden_dim <= 256) block_size = 128;
+    if (hidden_dim <= 128) block_size = 64;
+
+    add_rmsnorm_inplace_dualwrite_kernel<<<batch_size, block_size, 0, stream>>>(
+        x, add, weight, output, output_lane_permuted, hidden_dim, eps);
+    return true;
+}
+
 } // namespace kernels
 } // namespace tiny_llm

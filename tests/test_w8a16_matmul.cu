@@ -1421,7 +1421,7 @@ TEST_F(W8A16MatMulTest, FusedSharedInputRejectsNon128GroupSizeWhenPermuted) {
 // gate/up + SiLU-mul epilogue：必须与现行 fused projection（含 half 写回）后再执行
 // silu_mul_inplace 的两阶段链逐位一致。
 static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int group_size,
-                                                   bool dualwrite = false) {
+                                                   bool dualwrite = false, bool laneinput = false) {
     const int num_groups = (K + group_size - 1) / group_size;
 
     std::mt19937                          gen_in(1042 + M + N);
@@ -1454,7 +1454,7 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
 
     const std::vector<int8_t> gate_weight_p = permuteWeightT(gate_weight, N, K);
     const std::vector<int8_t> up_weight_p = permuteWeightT(up_weight, N, K);
-    auto transpose_scales = [&](const std::vector<half> &scales) {
+    auto                      transpose_scales = [&](const std::vector<half> &scales) {
         std::vector<half> scales_t(static_cast<size_t>(N) * num_groups);
         for (int n = 0; n < N; ++n)
             for (int g = 0; g < num_groups; ++g)
@@ -1466,6 +1466,7 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
     const std::vector<half> up_scales_t = transpose_scales(up_scales);
 
     DeviceBuffer<half>   d_input(M * K);
+    DeviceBuffer<half>   d_input_p(M * K);
     DeviceBuffer<int8_t> d_gate_weight_p(N * K);
     DeviceBuffer<int8_t> d_up_weight_p(N * K);
     DeviceBuffer<half>   d_gate_scales_t(N * num_groups);
@@ -1476,6 +1477,10 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
     DeviceBuffer<half>   d_gate_perm(M * N);
 
     d_input.copyFromHost(input.data(), M * K);
+    if (laneinput) {
+        const std::vector<half> input_p = permuteInputLaneRows(input, M, K);
+        d_input_p.copyFromHost(input_p.data(), M * K);
+    }
     d_gate_weight_p.copyFromHost(gate_weight_p.data(), N * K);
     d_up_weight_p.copyFromHost(up_weight_p.data(), N * K);
     d_gate_scales_t.copyFromHost(gate_scales_t.data(), N * num_groups);
@@ -1487,13 +1492,29 @@ static void expectGateUpSiluEpilogueBitwiseMatches(int M, int N, int K, int grou
     silu_mul_inplace(d_gate_ref.data(), d_up_ref.data(), M * N);
 
     if (dualwrite) {
-        ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
-            d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
-            d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(), N, M, K, group_size));
+        if (laneinput) {
+            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+                d_input_p.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(),
+                N, M, K, group_size));
+        } else {
+            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
+                d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), d_gate_perm.data(),
+                N, M, K, group_size));
+        }
     } else {
-        ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted(
-            d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(), d_up_weight_p.data(),
-            d_up_scales_t.data(), d_gate_fused.data(), N, M, K, group_size));
+        if (laneinput) {
+            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+                d_input_p.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), N, M, K,
+                group_size));
+        } else {
+            ASSERT_TRUE(w8a16_matmul2_silu_mul_same_input_permuted(
+                d_input.data(), d_gate_weight_p.data(), d_gate_scales_t.data(),
+                d_up_weight_p.data(), d_up_scales_t.data(), d_gate_fused.data(), N, M, K,
+                group_size));
+        }
     }
     cudaDeviceSynchronize();
     ASSERT_EQ(cudaGetLastError(), cudaSuccess);
@@ -1555,6 +1576,60 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBit
     }
     expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true);
     expectGateUpSiluEpilogueBitwiseMatches(4, 896, 896, 256, /*dualwrite=*/true);
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise) {
+    int device = 0, cc_major = 0;
+    if (cudaGetDevice(&device) != cudaSuccess ||
+        cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, device) !=
+            cudaSuccess ||
+        cc_major != 12) {
+        GTEST_SKIP() << "laneinput gate/up SiLU epilogue is gated to cc 12.x";
+    }
+    for (int M : {4, 8}) {
+        expectGateUpSiluEpilogueBitwiseMatches(M, 4864, 896, 128, /*dualwrite=*/true,
+                                               /*laneinput=*/true);
+    }
+    expectGateUpSiluEpilogueBitwiseMatches(8, 512, 256, 128, /*dualwrite=*/true,
+                                           /*laneinput=*/true);
+    expectGateUpSiluEpilogueBitwiseMatches(4, 896, 896, 256, /*dualwrite=*/true,
+                                           /*laneinput=*/true);
+    // 单写 laneinput 也必须与同一投影+SiLU 参考链一致；奇数 N 覆盖 warp/block 尾。
+    expectGateUpSiluEpilogueBitwiseMatches(4, 513, 256, 128, /*dualwrite=*/false,
+                                           /*laneinput=*/true);
+}
+
+TEST_F(W8A16MatMulTest, GateUpSiluLaneInputRejectsNonConforming) {
+    constexpr int        K = 256, N = 128, group_size = 128;
+    DeviceBuffer<half>   input(8 * K), scales(N * (K / group_size)), out(8 * N), out_p(8 * N);
+    DeviceBuffer<int8_t> weight(N * K);
+
+    for (int M : {1, 2, 3}) {
+        EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+            input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N,
+            M, K, group_size));
+    }
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 4,
+        K, 64));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 4,
+        96, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+        nullptr, weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 4, K,
+        group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), input.data(), N,
+        4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        nullptr, N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        input.data(), N, 4, K, group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+        input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
+        out.data(), N, 4, K, group_size));
 }
 
 TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {

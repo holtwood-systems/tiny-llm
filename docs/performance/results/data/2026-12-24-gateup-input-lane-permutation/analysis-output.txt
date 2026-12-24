@@ -1,0 +1,55 @@
+B=8 eager CUPTI attribution (us/step, median over steps)
+  attention                  423.882 ->   425.350   delta   +1.467
+  oproj_laneinput            141.540 ->   142.633   delta   +1.093
+  rmsnorm_standard            83.473 ->     0.000   delta  -83.473
+  rmsnorm_dualwrite            0.000 ->    85.679   delta  +85.679
+  gateup_standard            536.939 ->     0.000   delta -536.939
+  gateup_laneinput             0.000 ->   446.930   delta +446.930
+  down_laneinput_residual    596.014 ->   597.341   delta   +1.327
+  qkv                        292.021 ->   293.221   delta   +1.201
+  lmhead                     463.881 ->   462.659   delta   -1.222
+  other                      123.857 ->   124.270   delta   +0.413
+  gate/up laneinput speedup proxy: 1.201x (kernel-only medians)
+  add+RMSNorm dual-write cost: +2.205 us/step (kernel-only medians)
+  total_kernel_duration     2657.188 ->  2578.675   delta  -78.512 (-2.95%)
+  kernels/step [198] -> [198]; gate/up count [24] -> [24]; rmsnorm count [24] -> [24]
+  base step totals:   [2678.39, 2670.96, 2673.5, 2658.32, 2654.8, 2656.05, 2652.11, 2655.42]
+  fused step totals:  [2592.02, 2588.0, 2585.84, 2580.34, 2577.01, 2571.12, 2567.86, 2567.26]
+
+B=4 eager CUPTI attribution (us/step, median over steps)
+  attention                  252.112 ->   251.217   delta   -0.895
+  oproj_laneinput             98.861 ->    98.627   delta   -0.234
+  rmsnorm_standard            83.600 ->     0.000   delta  -83.600
+  rmsnorm_dualwrite            0.000 ->    82.849   delta  +82.849
+  gateup_standard            367.981 ->     0.000   delta -367.981
+  gateup_laneinput             0.000 ->   341.588   delta +341.588
+  down_laneinput_residual    357.965 ->   358.005   delta   +0.040
+  qkv                        136.014 ->   136.003   delta   -0.012
+  lmhead                     323.919 ->   324.339   delta   +0.420
+  other                      125.887 ->   124.448   delta   -1.439
+  gate/up laneinput speedup proxy: 1.077x (kernel-only medians)
+  add+RMSNorm dual-write cost: -0.750 us/step (kernel-only medians)
+  total_kernel_duration     1745.218 ->  1717.983   delta  -27.236 (-1.56%)
+  kernels/step [198] -> [198]; gate/up count [24] -> [24]; rmsnorm count [24] -> [24]
+  base step totals:   [1758.23, 1744.57, 1743.86, 1742.42, 1742.26, 1745.87, 1755.34, 1751.58]
+  fused step totals:  [1724.69, 1714.84, 1714.93, 1726.42, 1716.92, 1718.1, 1717.87, 1718.52]
+
+B=8 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=2.745572 fused=2.708690 delta=-1.343% (base,fused)
+  round 1: base=2.815438 fused=2.719069 delta=-3.423% (fused,base)
+  round 2: base=2.683911 fused=2.581714 delta=-3.808% (base,fused)
+  round 3: base=2.698815 fused=2.624474 delta=-2.755% (fused,base)
+  round 4: base=2.725211 fused=2.609286 delta=-4.254% (base,fused)
+  round 5: base=2.779396 fused=2.716334 delta=-2.269% (fused,base)
+  median delta -3.089%; mean -2.975%; range -4.254%..-1.343%
+  final checksums: ['2089185515900879988']
+  step checksum unique counts: [5]
+
+B=4 production CUDA Graph wall (paired p50 ms; negative is faster)
+  round 0: base=1.709720 fused=1.687606 delta=-1.293% (base,fused)
+  round 1: base=1.768301 fused=1.690713 delta=-4.388% (fused,base)
+  round 2: base=1.707378 fused=1.679283 delta=-1.646% (base,fused)
+  round 3: base=1.754294 fused=1.668349 delta=-4.899% (fused,base)
+  median delta -3.017%; mean -3.056%; range -4.899%..-1.293%
+  final checksums: ['531360645431241568']
+  step checksum unique counts: [4]

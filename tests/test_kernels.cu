@@ -186,6 +186,20 @@ TEST_F(RMSNormTest, InPlaceVersion) {
     });
 }
 
+static std::vector<half> permuteLaneRowsForTest(const std::vector<half> &input, int rows,
+                                                int width) {
+    std::vector<half> out(input.size());
+    for (int row = 0; row < rows; ++row) {
+        for (int i = 0; i < width; ++i) {
+            const size_t r = static_cast<size_t>(i);
+            const size_t pos = (r & ~static_cast<size_t>(127)) | ((r & 31) << 2) | ((r >> 5) & 3);
+            out[static_cast<size_t>(row) * width + pos] =
+                input[static_cast<size_t>(row) * width + i];
+        }
+    }
+    return out;
+}
+
 TEST_F(RMSNormTest, FusedAddRMSNormMatchesSeparateKernels) {
     int   batch_size = 3;
     int   hidden_dim = 896;
@@ -225,6 +239,72 @@ TEST_F(RMSNormTest, FusedAddRMSNormMatchesSeparateKernels) {
         EXPECT_EQ(__half2float(x_ref[i]), __half2float(x_fused[i])) << "x mismatch at " << i;
         EXPECT_EQ(__half2float(y_ref[i]), __half2float(y_fused[i])) << "y mismatch at " << i;
     }
+}
+
+TEST_F(RMSNormTest, FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise) {
+    int   batch_size = 4;
+    int   hidden_dim = 896;
+    float eps = 1e-6f;
+    int   total = batch_size * hidden_dim;
+
+    auto input = randomFP16(total, 0.25f, 142);
+    auto residual = randomFP16(total, 0.25f, 143);
+    auto weight = randomWeights(hidden_dim, 223);
+
+    DeviceBuffer<half> d_x_ref(total);
+    DeviceBuffer<half> d_x_dual(total);
+    DeviceBuffer<half> d_add(total);
+    DeviceBuffer<half> d_weight(hidden_dim);
+    DeviceBuffer<half> d_y_ref(total);
+    DeviceBuffer<half> d_y_dual(total);
+    DeviceBuffer<half> d_y_perm(total);
+
+    d_x_ref.copyFromHost(input.data(), total);
+    d_x_dual.copyFromHost(input.data(), total);
+    d_add.copyFromHost(residual.data(), total);
+    d_weight.copyFromHost(weight.data(), hidden_dim);
+
+    add_inplace(d_x_ref.data(), d_add.data(), total);
+    rmsnorm(d_x_ref.data(), d_weight.data(), d_y_ref.data(), batch_size, hidden_dim, eps);
+    ASSERT_TRUE(add_rmsnorm_inplace_dualwrite(d_x_dual.data(), d_add.data(), d_weight.data(),
+                                              d_y_dual.data(), d_y_perm.data(), batch_size,
+                                              hidden_dim, eps));
+    cudaDeviceSynchronize();
+    ASSERT_EQ(cudaGetLastError(), cudaSuccess);
+
+    std::vector<half> x_ref(total), x_dual(total), y_ref(total), y_dual(total), y_perm(total);
+    d_x_ref.copyToHost(x_ref.data(), total);
+    d_x_dual.copyToHost(x_dual.data(), total);
+    d_y_ref.copyToHost(y_ref.data(), total);
+    d_y_dual.copyToHost(y_dual.data(), total);
+    d_y_perm.copyToHost(y_perm.data(), total);
+    cudaDeviceSynchronize();
+
+    for (int i = 0; i < total; ++i) {
+        ASSERT_EQ(memcmp(&x_ref[i], &x_dual[i], sizeof(half)), 0) << "x mismatch at " << i;
+        ASSERT_EQ(memcmp(&y_ref[i], &y_dual[i], sizeof(half)), 0) << "y mismatch at " << i;
+    }
+    const std::vector<half> expected_perm = permuteLaneRowsForTest(y_ref, batch_size, hidden_dim);
+    for (int i = 0; i < total; ++i) {
+        ASSERT_EQ(memcmp(&y_perm[i], &expected_perm[i], sizeof(half)), 0)
+            << "permuted y mismatch at " << i;
+    }
+}
+
+TEST_F(RMSNormTest, FusedAddRMSNormDualWriteRejectsNonConforming) {
+    constexpr int      batch_size = 2;
+    constexpr int      hidden_dim = 128;
+    constexpr int      total = batch_size * hidden_dim;
+    DeviceBuffer<half> x(total), add(total), weight(hidden_dim), y(total), yp(total);
+
+    EXPECT_FALSE(add_rmsnorm_inplace_dualwrite(nullptr, add.data(), weight.data(), y.data(),
+                                               yp.data(), batch_size, hidden_dim, 1e-6f));
+    EXPECT_FALSE(add_rmsnorm_inplace_dualwrite(x.data(), add.data(), weight.data(), y.data(),
+                                               nullptr, batch_size, hidden_dim, 1e-6f));
+    EXPECT_FALSE(add_rmsnorm_inplace_dualwrite(x.data(), add.data(), weight.data(), y.data(),
+                                               y.data(), batch_size, hidden_dim, 1e-6f));
+    EXPECT_FALSE(add_rmsnorm_inplace_dualwrite(x.data(), add.data(), weight.data(), y.data(),
+                                               yp.data(), batch_size, 96, 1e-6f));
 }
 
 #if 0

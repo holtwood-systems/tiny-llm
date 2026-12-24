@@ -1,0 +1,14 @@
+clang-format provenance / regression check
+tool: clang-format version 18.1.2, project .clang-format
+scope: whole-file dry-run counts for files touched by this milestone
+note: HEAD already has pre-existing whole-file violations in several files; final counts are not worse in any touched file. This is not a claim that the whole repository passes the CI Format gate.
+
+file	head_errors	final_errors
+include/tiny_llm/transformer.h	0	0
+kernels/rmsnorm.cu	0	0
+kernels/rmsnorm.cuh	0	0
+kernels/w8a16_matmul.cu	41	41
+kernels/w8a16_matmul.cuh	9	9
+src/transformer.cpp	16	16
+tests/test_kernels.cu	64	64
+tests/test_w8a16_matmul.cu	8	7

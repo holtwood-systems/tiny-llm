@@ -152,8 +152,11 @@ CUPTI；固定输入 token、prompt448、4 warmup 后每进程测 30 decode step
 
 - 若要启用 M=1/2，必须单独测量对应形状的 laneinput GEMV 与 production wall；不能只因
   producer 双写免掉 pack 就自动启用。
-- 若继续优化 gate/up 或 QKV input load，需要为对应 `norm_output` producer 建立同样
-  明确的 standard+permuted 双写契约；不能复用 `attn_buf` 的证据。
+- gate/up input load 已由
+  [后续 lane-permutation 报告](2026-12-24-rtx5070ti-gateup-input-lane-permutation.md)
+  独立闭合。若继续优化 QKV input load，仍需要为第一层 attention RMSNorm producer 与
+  三矩阵 consumer 建立独立的 standard+permuted 双写契约；不能复用 `attn_buf` 或 FFN
+  input 的证据。
 - 若未来编译器改变 attention dual-write codegen，或修改 split-KV combine 算术，必须
   重跑 bitwise、sanitizer、eager attribution 与 paired wall。
 - 若出现 non-batch attention 也值得 laneinput 的 workload，需要另建 producer 双写或

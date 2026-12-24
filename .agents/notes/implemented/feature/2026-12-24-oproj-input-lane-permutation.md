@@ -77,8 +77,10 @@ path 使用 attention output 双写 + non-residual laneinput GEMV：
 - M=1/2 未启用。若未来要重开，必须独立证明对应 laneinput GEMV 在真实模型 eager
   attribution 与 production wall 中不退化；不能因为本次 producer 双写免掉 pack 就
   自动启用。
-- gate/up 或 QKV input load 可能是下一条相似线索，但必须先为 `norm_output` producer
-  建立独立的 standard+permuted 双写契约；不能套用 `attn_buf` 的结论。
+- gate/up input lane-permutation 已由
+  [后续笔记](./2026-12-24-gateup-input-lane-permutation.md) 独立闭合；QKV input load
+  仍是未来候选，必须先为第一层 attention RMSNorm producer 与三矩阵 consumer 建立
+  独立的 standard+permuted 双写契约，不能套用 `attn_buf` 或 FFN input 的结论。
 
 验证记录：non-residual laneinput bitwise 与拒绝门禁通过；batch fused attention
 dual-write standard/permuted bitwise 通过且测试覆盖两个 128 lane-permutation 组；完整

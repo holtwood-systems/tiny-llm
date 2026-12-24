@@ -138,6 +138,22 @@ bool tryFusedGateUpSiluProjection(const TransformerWeights &weights, const half 
         intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
 }
 
+bool tryFusedGateUpSiluLaneInputProjection(const TransformerWeights &weights, const half *x_p,
+                                           half *gate, half *gate_lane_permuted, int rows,
+                                           int intermediate_dim, int hidden_dim,
+                                           cudaStream_t stream) {
+    if (weights.w1.group_size != weights.w3.group_size) return false;
+    if (gate_lane_permuted != nullptr) {
+        return kernels::w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+            x_p, weights.w1.data_t, weights.w1.scales_t, weights.w3.data_t, weights.w3.scales_t,
+            gate, gate_lane_permuted, intermediate_dim, rows, hidden_dim, weights.w1.group_size,
+            stream);
+    }
+    return kernels::w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+        x_p, weights.w1.data_t, weights.w1.scales_t, weights.w3.data_t, weights.w3.scales_t, gate,
+        intermediate_dim, rows, hidden_dim, weights.w1.group_size, stream);
+}
+
 bool isCc12() {
     static const int cc_major = [] {
         int device = 0;
@@ -172,6 +188,15 @@ bool isLaneInputOProjectionCandidate(const TransformerWeights &weights, int rows
            weights.wo.scales_t != nullptr;
 }
 
+bool isLaneInputGateUpCandidate(const TransformerWeights &weights, int rows, int hidden_dim) {
+    return isCc12() && isSupportedLaneInputSmallM(rows) && (hidden_dim % 128) == 0 &&
+           weights.w1.group_size == weights.w3.group_size && (weights.w1.group_size % 128) == 0 &&
+           weights.w1.data != nullptr && weights.w1.scales != nullptr &&
+           weights.w1.data_t != nullptr && weights.w1.scales_t != nullptr &&
+           weights.w3.data != nullptr && weights.w3.scales != nullptr &&
+           weights.w3.data_t != nullptr && weights.w3.scales_t != nullptr;
+}
+
 void addQKVBiases(const TransformerWeights &weights, half *q, half *k, half *v, int rows, int q_dim,
                   int kv_dim, cudaStream_t stream) {
     if (weights.wq_bias != nullptr && weights.wk_bias != nullptr && weights.wv_bias != nullptr) {
@@ -203,6 +228,10 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
 
     try {
         CUDA_CHECK(cudaMalloc(&norm_output, hidden_size * sizeof(half)));
+        // gate/up laneinput scratch 只服务 small-M batch decode fast path；不按
+        // prefill 全序列分配。standard norm_output 仍是所有 fallback 的权威输入。
+        CUDA_CHECK(cudaMalloc(&norm_output_perm,
+                              static_cast<size_t>(8) * config.hidden_dim * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&q_buf, qkv_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&k_buf, kv_size * sizeof(half)));
         CUDA_CHECK(cudaMalloc(&v_buf, kv_size * sizeof(half)));
@@ -246,6 +275,7 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
             }
         };
         cleanup(norm_output);
+        cleanup(norm_output_perm);
         cleanup(q_buf);
         cleanup(k_buf);
         cleanup(v_buf);
@@ -269,6 +299,7 @@ void LayerWorkspace::allocate(const ModelConfig &config) {
 
     if (std::getenv("TLLM_DEBUG_ZERO")) {
         cudaMemset(norm_output, 0, hidden_size * sizeof(half));
+        cudaMemset(norm_output_perm, 0, static_cast<size_t>(8) * config.hidden_dim * sizeof(half));
         cudaMemset(q_buf, 0, qkv_size * sizeof(half));
         cudaMemset(k_buf, 0, kv_size * sizeof(half));
         cudaMemset(v_buf, 0, kv_size * sizeof(half));
@@ -301,6 +332,7 @@ void LayerWorkspace::free() {
         }
     };
     safe_free(norm_output);
+    safe_free(norm_output_perm);
     safe_free(q_buf);
     safe_free(k_buf);
     safe_free(v_buf);
@@ -676,11 +708,22 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
                                        weights_.wo.data_t, weights_.wo.scales_t, ws_->attn_output,
                                        batch, hidden_dim, q_dim, weights_.wo.group_size, stream);
     }
-    kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
-                                 ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps, stream);
+    const bool use_gateup_laneinput = isLaneInputGateUpCandidate(weights_, batch, hidden_dim);
+    bool       norm_perm_ready = false;
+    if (use_gateup_laneinput) {
+        norm_perm_ready = kernels::add_rmsnorm_inplace_dualwrite(
+            hidden_states, ws_->attn_output, weights_.rms_ffn_weight, ws_->norm_output,
+            ws_->norm_output_perm, batch, hidden_dim, config_.rms_norm_eps, stream);
+    }
+    if (!norm_perm_ready) {
+        kernels::add_rmsnorm_inplace(hidden_states, ws_->attn_output, weights_.rms_ffn_weight,
+                                     ws_->norm_output, batch, hidden_dim, config_.rms_norm_eps,
+                                     stream);
+    }
 
     // FFN sublayer：x = x + ffn(rms_norm(x))
-    feedForwardResidual(ws_->norm_output, hidden_states, batch, stream);
+    feedForwardResidual(ws_->norm_output, hidden_states, batch, stream,
+                        norm_perm_ready ? ws_->norm_output_perm : nullptr);
 
     return Result<void>::ok();
 }
@@ -1001,8 +1044,8 @@ void TransformerLayer::feedForward(const half *x, half *output, int num_tokens,
 }
 
 void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, int num_tokens,
-                                           cudaStream_t stream) {
-    const bool gate_perm_ready = feedForwardPreDown(x, num_tokens, stream, true);
+                                           cudaStream_t stream, const half *x_lane_permuted) {
+    const bool gate_perm_ready = feedForwardPreDown(x, num_tokens, stream, true, x_lane_permuted);
 
     const int hidden_dim = config_.hidden_dim;
     const int intermediate_dim = config_.intermediate_dim;
@@ -1036,7 +1079,7 @@ void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, i
 }
 
 bool TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream,
-                                          bool allow_lane_permuted) {
+                                          bool allow_lane_permuted, const half *x_lane_permuted) {
     int hidden_dim = config_.hidden_dim;
     int intermediate_dim = config_.intermediate_dim;
     // 修复：group_size 各用各的（同 attention() 内说明）
@@ -1050,8 +1093,14 @@ bool TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStr
     // epilogue 并入同一个 kernel；不支持时保留原 fused/separate projection + silu 链。
     const bool write_lane_permuted =
         allow_lane_permuted && isLaneInputDownCandidate(weights_, num_tokens, intermediate_dim);
-    if (tryFusedGateUpSiluProjection(weights_, x, ws_->ffn_gate,
-                                     write_lane_permuted ? ws_->ffn_gate_perm : nullptr, num_tokens,
+    half *gate_lane_permuted = write_lane_permuted ? ws_->ffn_gate_perm : nullptr;
+    if (x_lane_permuted != nullptr &&
+        tryFusedGateUpSiluLaneInputProjection(weights_, x_lane_permuted, ws_->ffn_gate,
+                                              gate_lane_permuted, num_tokens, intermediate_dim,
+                                              hidden_dim, stream)) {
+        return write_lane_permuted;
+    }
+    if (tryFusedGateUpSiluProjection(weights_, x, ws_->ffn_gate, gate_lane_permuted, num_tokens,
                                      intermediate_dim, hidden_dim, stream)) {
         return write_lane_permuted;
     }

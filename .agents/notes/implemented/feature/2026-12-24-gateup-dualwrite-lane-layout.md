@@ -94,9 +94,10 @@ device-time 收益；双写还增加 producer/consumer scratch 新鲜度契约�
 
 重访触发：若能安全重新定义 `ffn_gate` 布局契约，可评估只写 permuted；若能按 block
 聚合 permuted 输出并改善写局部性，B=4 可能更稳定；若要启用 M=1/2，必须重新证明
-laneinput GEMV 本身在小 M 下不退化。dualwrite instantiation 的静态 LDG 形态差异还提示
-gate/up main loop 可能存在 input-load reuse/codegen 空间，但这只是后续 profiling/prototype
-线索，不能当作本文已证明的因果结论。
+laneinput GEMV 本身在小 M 下不退化。dualwrite instantiation 的静态 LDG 形态差异曾提示
+gate/up main loop 可能存在 input-load reuse/codegen 空间；该线索后来由
+[gate/up input lane-permutation](./2026-12-24-gateup-input-lane-permutation.md) 独立验证，
+但不能反过来当作本文已证明的因果结论。
 
 ## Verification
 

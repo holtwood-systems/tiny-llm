@@ -73,6 +73,21 @@ bool w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
     const int8_t *up_weight_t, const half *up_scales_t, half *output,
     half *output_lane_permuted, int N, int M, int K, int group_size, cudaStream_t stream = 0);
 
+// lane-permuted input variants of the fused gate/up+SiLU kernels. input_p must
+// already use the same lane permutation as the permuted weight columns. Numerics
+// are identical to the standard-input variants; only the activation read pattern
+// changes. These entry points are restricted to cc 12.x and M∈{4,8}, where the
+// vector input load has production evidence; unsupported cases return false.
+bool w8a16_matmul2_silu_mul_same_input_laneinput_permuted(
+    const half *input_p, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, int N, int M, int K,
+    int group_size, cudaStream_t stream = 0);
+
+bool w8a16_matmul2_silu_mul_same_input_laneinput_permuted_dualwrite(
+    const half *input_p, const int8_t *gate_weight_t, const half *gate_scales_t,
+    const int8_t *up_weight_t, const half *up_scales_t, half *output, half *output_lane_permuted,
+    int N, int M, int K, int group_size, cudaStream_t stream = 0);
+
 // 列内置换布局专用入口（wo/w2 等非融合投影专用）。weight_t 必须来自
 // transpose_int8_permuted：K%128==0 时按列内置换布局解读，fast path
 // （gs%128==0 且 M∈{1,2,4,8}）走向量化 kernel，输出与标量 transposed 路径

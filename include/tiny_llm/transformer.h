@@ -20,11 +20,12 @@ inline constexpr int kAttnMaxSplits = 32;
 // 推理逐层串行，同一时刻只有一个层在使用这些缓冲；每层独立分配会按
 // 层数线性放大显存（24 层 × ~0.9GB 必然 OOM）。
 struct LayerWorkspace {
-    half *norm_output = nullptr;   // [max_batch, hidden_dim]
-    half *q_buf = nullptr;         // [max_batch, num_heads * head_dim]
-    half *k_buf = nullptr;         // [max_batch, num_kv_heads * head_dim]
-    half *v_buf = nullptr;         // [max_batch, num_kv_heads * head_dim]
-    half *attn_output = nullptr;   // [max_batch, hidden_dim]（O 投影输出，非就地）
+    half *norm_output = nullptr;      // [max_batch, hidden_dim]
+    half *norm_output_perm = nullptr; // [<=8, hidden_dim] lane-permuted decode scratch
+    half *q_buf = nullptr;            // [max_batch, num_heads * head_dim]
+    half *k_buf = nullptr;            // [max_batch, num_kv_heads * head_dim]
+    half *v_buf = nullptr;            // [max_batch, num_kv_heads * head_dim]
+    half *attn_output = nullptr;      // [max_batch, hidden_dim]（O 投影输出，非就地）
     half *attn_buf = nullptr;      // [max_batch, hidden_dim]（注意力输出，O 投影输入）
     half *attn_buf_perm = nullptr; // [<=8, num_heads*head_dim] lane-permuted decode scratch
     half *ffn_gate = nullptr;      // [max_batch, intermediate_dim]
@@ -144,14 +145,14 @@ class TransformerLayer {
     // FFN + residual：decode fast path 可把 down projection 的 residual epilogue
     // 直接写回 hidden；不支持时回退 feedForward + add_inplace 原链。
     void feedForwardResidual(const half *x, half *hidden_states, int num_tokens,
-                             cudaStream_t stream);
+                             cudaStream_t stream, const half *x_lane_permuted = nullptr);
 
     // feedForward 内部拆分：pre-down 完成 gate/up 投影与 SiLU-mul，down 完成 w2 投影。
     // 返回 true 表示本步同时生成了可给 down laneinput fast path 消费的 ffn_gate_perm。
     // 只有 residual fast path 会消费该 scratch；非 residual feedForward 必须传 false，
     // 避免为无人消费的第二布局付出双写成本。
     bool feedForwardPreDown(const half *x, int num_tokens, cudaStream_t stream,
-                            bool allow_lane_permuted);
+                            bool allow_lane_permuted, const half *x_lane_permuted = nullptr);
     void feedForwardDown(half *output, int num_tokens, cudaStream_t stream);
 
     // RMSNorm helper

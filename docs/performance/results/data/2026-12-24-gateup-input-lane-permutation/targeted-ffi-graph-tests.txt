@@ -1,0 +1,26 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 1/10 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ................   Passed    0.19 sec
+      Start  48: FFITest.PagedKVStrategyMatchesContiguous
+ 2/10 Test  #48: FFITest.PagedKVStrategyMatchesContiguous .................................   Passed   35.53 sec
+      Start  52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+ 3/10 Test  #52: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ......   Passed    0.17 sec
+      Start  60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+ 4/10 Test  #60: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi .................   Passed    0.16 sec
+      Start  63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+ 5/10 Test  #63: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ..................   Passed    0.18 sec
+      Start 124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+ 6/10 Test #124: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ....................   Passed   17.74 sec
+      Start 144: RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+ 7/10 Test #144: RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise ....   Passed    0.14 sec
+      Start 145: RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming
+ 8/10 Test #145: RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming .................   Passed    0.14 sec
+      Start 308: W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise
+ 9/10 Test #308: W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise ...   Passed    0.21 sec
+      Start 309: W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming
+10/10 Test #309: W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming ..................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 10
+
+Total Test time (real) =  54.64 sec
