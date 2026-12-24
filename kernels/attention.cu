@@ -176,12 +176,13 @@ __device__ __forceinline__ float qk_dot_vec8(const half *q_smem, const half *k_p
 //   kFinalize = false → 不归一化，写 split-KV 的局部三元组 (m, l, acc) 到 partial_*。
 // 段范围落在**逻辑 token** 上，因此 ContiguousRows / PagedRows 的取址（含冻结的地址公式与
 // 非法块 id 的零行语义）完全不需要改动。
-template <typename Rows, bool kFinalize>
+template <typename Rows, bool kFinalize, bool kParallelStep4 = false>
 __device__ __forceinline__ void
 decode_online_softmax_range(const half *q_smem, half *output, float *scores, float *red,
                             float *out_acc, Rows rows, int begin, int end, int head_dim,
                             float scale, int tid, int nthreads, float *partial_m, float *partial_l,
-                            float *partial_acc, bool use_vec8) {
+                            float *partial_acc, bool use_vec8, float *partial_hi = nullptr,
+                            int num_splits = 1) {
     float running_max = -FLT_MAX;
     float running_sum = 0.0f;
 
@@ -238,19 +239,51 @@ decode_online_softmax_range(const half *q_smem, half *output, float *scores, flo
 
         // Step 4: update partial output.  Each thread owns a subset of head_dim
         // dimensions and scans all positions in the tile.
-        for (int d = tid; d < head_dim; d += nthreads) {
-            float partial = 0.0f;
-            for (int i = 0; i < tile_size; ++i) {
-                const half *v_pos = rows.v_row(tile_start + i);
-                float       weight = 0.0f;
-                if constexpr (kFinalize) {
-                    weight = scores[i];
-                } else {
-                    weight = __expf(scores[i] - m_new);
+        if constexpr (!kFinalize && kParallelStep4) {
+            if (head_dim == 64 && nthreads == 128 && num_splits > 1 && tile_size >= 64) {
+                const int  mid = (tile_size + 1) / 2;
+                const int  d = tid & 63;
+                const bool second = tid >= 64;
+                const int  i_begin = second ? mid : 0;
+                const int  i_end = second ? tile_size : mid;
+                float      partial = 0.0f;
+                for (int i = i_begin; i < i_end; ++i) {
+                    const half *v_pos = rows.v_row(tile_start + i);
+                    const float weight = __expf(scores[i] - m_new);
+                    partial += weight * __half2float(v_pos[d]);
                 }
-                partial += weight * __half2float(v_pos[d]);
+                if (second) partial_hi[d] = partial;
+                __syncthreads();
+                if (!second) {
+                    partial += partial_hi[d];
+                    out_acc[d] = out_acc[d] * old_rescale + partial;
+                }
+            } else {
+                for (int d = tid; d < head_dim; d += nthreads) {
+                    float partial = 0.0f;
+                    for (int i = 0; i < tile_size; ++i) {
+                        const half *v_pos = rows.v_row(tile_start + i);
+                        const float weight = __expf(scores[i] - m_new);
+                        partial += weight * __half2float(v_pos[d]);
+                    }
+                    out_acc[d] = out_acc[d] * old_rescale + partial;
+                }
             }
-            out_acc[d] = out_acc[d] * old_rescale + partial;
+        } else {
+            for (int d = tid; d < head_dim; d += nthreads) {
+                float partial = 0.0f;
+                for (int i = 0; i < tile_size; ++i) {
+                    const half *v_pos = rows.v_row(tile_start + i);
+                    float       weight = 0.0f;
+                    if constexpr (kFinalize) {
+                        weight = scores[i];
+                    } else {
+                        weight = __expf(scores[i] - m_new);
+                    }
+                    partial += weight * __half2float(v_pos[d]);
+                }
+                out_acc[d] = out_acc[d] * old_rescale + partial;
+            }
         }
 
         running_max = m_new;
@@ -775,9 +808,11 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     float                  *out_acc = smem + layout.out_acc_offset();
     half                   *q_smem =
         reinterpret_cast<half *>(reinterpret_cast<char *>(smem) + layout.q_offset_bytes());
-    char *tail = reinterpret_cast<char *>(smem) + layout.total_bytes();
-    int  *row_elem = reinterpret_cast<int *>(tail);
-    half *zero_row = reinterpret_cast<half *>(tail + ATTEND_TILE * sizeof(int));
+    char  *tail = reinterpret_cast<char *>(smem) + layout.total_bytes();
+    int   *row_elem = reinterpret_cast<int *>(tail);
+    half  *zero_row = reinterpret_cast<half *>(tail + ATTEND_TILE * sizeof(int));
+    float *partial_hi = reinterpret_cast<float *>(tail + ATTEND_TILE * sizeof(int) +
+                                                  static_cast<size_t>(head_dim) * sizeof(half));
     for (int d = tid; d < head_dim; d += nthreads) {
         q_smem[d] = query[static_cast<size_t>(row) * q_stride + q_head * head_dim + d];
         out_acc[d] = 0.0f;
@@ -801,9 +836,9 @@ __global__ void attention_decode_paged_splitkv_batch_kernel(
     const int    stride = 2 + head_dim;
     const size_t row_base = static_cast<size_t>(row) * num_q_heads * num_splits * stride;
     float *pb = partial + row_base + (static_cast<size_t>(q_head) * num_splits + split) * stride;
-    decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
-                                                  head_dim, scale, tid, nthreads, pb, pb + 1,
-                                                  pb + 2, visible_tokens >= 64);
+    decode_online_softmax_range<PagedRows, false, true>(
+        q_smem, o, scores, red, out_acc, rows, begin, end, head_dim, scale, tid, nthreads, pb,
+        pb + 1, pb + 2, visible_tokens >= 64, partial_hi, num_splits);
 
     if constexpr (kFusedCombine) {
         unsigned int *counter = combine_counters + static_cast<size_t>(row) * num_q_heads + q_head;
@@ -850,7 +885,8 @@ void attention_decode_paged_splitkv_batch(
         return;
     AttentionSmemLayout layout{head_dim};
     const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
-                               static_cast<size_t>(head_dim) * sizeof(half);
+                               static_cast<size_t>(head_dim) * sizeof(half) +
+                               static_cast<size_t>(head_dim) * sizeof(float);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
               static_cast<unsigned>(batch));
     attention_decode_paged_splitkv_batch_kernel<false, false><<<grid, 128, shared_size, stream>>>(
@@ -877,7 +913,8 @@ static void launch_attention_decode_paged_splitkv_batch_fused(
         return;
     AttentionSmemLayout layout{head_dim};
     const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
-                               static_cast<size_t>(head_dim) * sizeof(half);
+                               static_cast<size_t>(head_dim) * sizeof(half) +
+                               static_cast<size_t>(head_dim) * sizeof(float);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits),
               static_cast<unsigned>(batch));
     if (dualwrite) {

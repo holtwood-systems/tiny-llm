@@ -1,0 +1,3 @@
+file head_violations current_violations
+kernels/attention.cu 11 11
+note: repository has pre-existing whole-file format debt; gate used here is no regression versus HEAD on touched files

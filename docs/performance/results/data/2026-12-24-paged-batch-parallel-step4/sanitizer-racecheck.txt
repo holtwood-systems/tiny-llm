@@ -1,0 +1,267 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = SplitKvTest.*:SplitKvBatchTest.*:PagedDispatchTest.*:ContiguousSplitKvDispatchTest.*:QkvFusedAppendTest.*:QkvEpilogueTest.*:RMSNormTest.*:W8A16MatMulTest.*:FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5
+[==========] Running 89 tests from 9 test suites.
+[----------] Global test environment set-up.
+[----------] 13 tests from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (1202 ms)
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged (388 ms)
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (919 ms)
+[ RUN      ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+[       OK ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise (580 ms)
+[ RUN      ] SplitKvTest.EmptyVisibleWindowIsAllZero
+[       OK ] SplitKvTest.EmptyVisibleWindowIsAllZero (10 ms)
+[ RUN      ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[       OK ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits (43 ms)
+[ RUN      ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+[       OK ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect (52 ms)
+[ RUN      ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+[       OK ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics (60 ms)
+[ RUN      ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault (23 ms)
+[ RUN      ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters
+[       OK ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters (404 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (147 ms)
+[ RUN      ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+[       OK ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter (157 ms)
+[ RUN      ] SplitKvTest.NonDefaultStreamMatchesDefaultStream
+[       OK ] SplitKvTest.NonDefaultStreamMatchesDefaultStream (34 ms)
+[----------] 13 tests from SplitKvTest (4027 ms total)
+
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (64 ms)
+[----------] 1 test from SplitKvBatchTest (64 ms total)
+
+[----------] 6 tests from ContiguousSplitKvDispatchTest
+[ RUN      ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials (666 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials (7409 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+[       OK ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial (876 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 15:28:25.698] [error] [424360] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 15:28:25.879] [error] [424360] attention: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 15:28:26.060] [error] [424360] attention: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 15:28:26.241] [error] [424360] attention: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly (721 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (438 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill (317 ms)
+[----------] 6 tests from ContiguousSplitKvDispatchTest (10430 ms total)
+
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5
+[2026-12-24 15:28:27.021] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:27.021] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:27.021] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:27.021] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:27.021] [info] [424360] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:27.021] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:27.021] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:27.021] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:27.021] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:27.021] [info] [424360] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 15:28:27.167] [info] [424360] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 15:28:29.187] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:29.187] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:29.187] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:29.187] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:29.187] [info] [424360] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:29.187] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:29.187] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:29.187] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:29.187] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:29.187] [info] [424360] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 15:28:29.332] [info] [424360] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 15:28:31.354] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:31.354] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:31.354] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:31.355] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:31.355] [info] [424360] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:31.355] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:31.355] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:31.355] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:31.355] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:31.355] [info] [424360] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 15:28:31.499] [info] [424360] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 15:28:32.635] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:32.636] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:32.636] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:32.636] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:32.636] [info] [424360] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:32.636] [info] [424360] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_424360.gguf
+[2026-12-24 15:28:32.636] [info] [424360] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 15:28:32.636] [info] [424360] GGUF parsing complete. Data offset: 2592
+[2026-12-24 15:28:32.636] [info] [424360] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 15:28:32.636] [info] [424360] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 15:28:32.781] [info] [424360] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5 (6902 ms)
+[----------] 1 test from FfiPagedDispatchTest (6902 ms total)
+
+[----------] 9 tests from RMSNormTest
+[ RUN      ] RMSNormTest.BasicCorrectness
+[       OK ] RMSNormTest.BasicCorrectness (3 ms)
+[ RUN      ] RMSNormTest.SmallHiddenDim
+[       OK ] RMSNormTest.SmallHiddenDim (5 ms)
+[ RUN      ] RMSNormTest.LargeHiddenDim
+[       OK ] RMSNormTest.LargeHiddenDim (5 ms)
+[ RUN      ] RMSNormTest.InPlaceVersion
+[       OK ] RMSNormTest.InPlaceVersion (5 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels
+[       OK ] RMSNormTest.FusedAddRMSNormMatchesSeparateKernels (17 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise (49 ms)
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteRejectsNonConforming (0 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise (22 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming
+[       OK ] RMSNormTest.PlainRMSNormDualWriteRejectsNonConforming (0 ms)
+[----------] 9 tests from RMSNormTest (109 ms total)
+
+[----------] 3 tests from QkvEpilogueTest
+[ RUN      ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise (20 ms)
+[ RUN      ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise (20 ms)
+[ RUN      ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+[       OK ] QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise (20 ms)
+[----------] 3 tests from QkvEpilogueTest (61 ms total)
+
+[----------] 2 tests from QkvFusedAppendTest
+[ RUN      ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise
+[       OK ] QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise (49 ms)
+[ RUN      ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise
+[       OK ] QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise (98 ms)
+[----------] 2 tests from QkvFusedAppendTest (147 ms total)
+
+[----------] 15 tests from PagedDispatchTest
+[ RUN      ] PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped
+[       OK ] PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped (312 ms)
+[ RUN      ] PagedDispatchTest.DirectModeSkipsGather
+[       OK ] PagedDispatchTest.DirectModeSkipsGather (305 ms)
+[ RUN      ] PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather
+[       OK ] PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather (1862 ms)
+[ RUN      ] PagedDispatchTest.LegacyIsCaseInsensitive
+[2026-12-24 15:28:36.797] [warning] [424360] TLLM_PAGED_ATTENTION=legacy: decode 走 legacy gather 路径（direct 被显式关闭）
+[       OK ] PagedDispatchTest.LegacyIsCaseInsensitive (315 ms)
+[ RUN      ] PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput
+[       OK ] PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput (375 ms)
+[ RUN      ] PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps
+[       OK ] PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps (739 ms)
+[ RUN      ] PagedDispatchTest.InvalidModeValueFailsLoudly
+[2026-12-24 15:28:38.228] [error] [424360] attentionPaged: TLLM_PAGED_ATTENTION: unrecognized value "direkt" (expected auto | legacy | direct)
+[       OK ] PagedDispatchTest.InvalidModeValueFailsLoudly (97 ms)
+[ RUN      ] PagedDispatchTest.PrefillIgnoresTheSwitch
+[       OK ] PagedDispatchTest.PrefillIgnoresTheSwitch (314 ms)
+[ RUN      ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+[       OK ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath (622 ms)
+[ RUN      ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+[       OK ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass (1251 ms)
+[ RUN      ] PagedDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 15:28:40.513] [error] [424360] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 15:28:40.613] [error] [424360] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 15:28:40.713] [error] [424360] attentionPaged: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 15:28:40.813] [error] [424360] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] PagedDispatchTest.InvalidSplitKvValueFailsLoudly (397 ms)
+[ RUN      ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+[       OK ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits (1881 ms)
+[ RUN      ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (619 ms)
+[ RUN      ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+[       OK ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials (1249 ms)
+[ RUN      ] PagedDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] PagedDispatchTest.SplitKvDoesNotAffectPrefill (626 ms)
+[----------] 15 tests from PagedDispatchTest (10972 ms total)
+
+[----------] 39 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.SmallMatrixCorrectness
+[       OK ] W8A16MatMulTest.SmallMatrixCorrectness (15 ms)
+[ RUN      ] W8A16MatMulTest.EdgeCaseM1
+[       OK ] W8A16MatMulTest.EdgeCaseM1 (5 ms)
+[ RUN      ] W8A16MatMulTest.EdgeCaseN1
+[       OK ] W8A16MatMulTest.EdgeCaseN1 (4 ms)
+[ RUN      ] W8A16MatMulTest.NonAlignedDimensions
+[       OK ] W8A16MatMulTest.NonAlignedDimensions (16 ms)
+[ RUN      ] W8A16MatMulTest.LargeMatrixTiledMatchesReference
+[       OK ] W8A16MatMulTest.LargeMatrixTiledMatchesReference (27 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulM1MatchesReference
+[       OK ] W8A16MatMulTest.Fp16MatmulM1MatchesReference (28 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulM4FallsBackToReference
+[       OK ] W8A16MatMulTest.Fp16MatmulM4FallsBackToReference (10 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference
+[       OK ] W8A16MatMulTest.Fp16MatmulTransposedM4MatchesReference (12 ms)
+[ RUN      ] W8A16MatMulTest.TransposedFastPathMatchesCpuReference
+[       OK ] W8A16MatMulTest.TransposedFastPathMatchesCpuReference (94 ms)
+[ RUN      ] W8A16MatMulTest.SmallMTransposedMatchesCpuReference
+[       OK ] W8A16MatMulTest.SmallMTransposedMatchesCpuReference (492 ms)
+[ RUN      ] W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries
+[       OK ] W8A16MatMulTest.SmallMTransposedTailsAndGroupBoundaries (19 ms)
+[ RUN      ] W8A16MatMulTest.SmallMNonTemplateMValuesFallBack
+[       OK ] W8A16MatMulTest.SmallMNonTemplateMValuesFallBack (15275 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedSharedInputSmallMIsBitwiseIdentical (149 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM
+[       OK ] W8A16MatMulTest.FusedSharedInputRejectsUnsupportedM (0 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputM1ArchGate
+[       OK ] W8A16MatMulTest.FusedSharedInputM1ArchGate (4 ms)
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputIsBitwiseIdentical (50 ms)
+[ RUN      ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.FusedQKVLaneInputRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.SmallMZeroAndExtremeInputs
+[       OK ] W8A16MatMulTest.SmallMZeroAndExtremeInputs (5 ms)
+[ RUN      ] W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers
+[       OK ] W8A16MatMulTest.TransposedFastPathFallsBackWithoutBuffers (20 ms)
+[ RUN      ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows
+[       OK ] W8A16MatMulTest.Fp16SmallMRowsAreBitwiseIdenticalToM1Rows (91 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise (33 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed
+[       OK ] W8A16MatMulTest.Fp16MatmulTransposedMatchesUntransposed (35 ms)
+[ RUN      ] W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch
+[       OK ] W8A16MatMulTest.PermutedFastPathBitwiseMatchesScalarDispatch (225 ms)
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueMatchesMatmulAddBitwise (164 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise (91 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualMatchesStandardChainBitwise (118 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise (228 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.PermutedResidualEpilogueRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming
+[       OK ] W8A16MatMulTest.LaneInputPermutedResidualRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.PermutedEntryNonConformingFallsBack
+[       OK ] W8A16MatMulTest.PermutedEntryNonConformingFallsBack (12 ms)
+[ RUN      ] W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted
+[       OK ] W8A16MatMulTest.FusedSharedInputRejectsNon128GroupSizeWhenPermuted (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueMatchesProjectionSiluBitwise (386 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueDualWriteMatchesStandardAndPermutedBitwise (377 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise (372 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise (228 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming
+[       OK ] W8A16MatMulTest.GateUpSiluEpilogueRejectsNonConforming (0 ms)
+[----------] 39 tests from W8A16MatMulTest (18604 ms total)
+
+[----------] Global test environment tear-down
+[==========] 89 tests from 9 test suites ran. (51319 ms total)
+[  PASSED  ] 89 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

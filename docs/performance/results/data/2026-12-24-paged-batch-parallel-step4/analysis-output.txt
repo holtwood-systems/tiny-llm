@@ -1,0 +1,6 @@
+paged B 8 s5default attention_us 351.33 total_us 1797.3 kernels 175.0
+paged B 8 parstep4c attention_us 310.59 total_us 1757.78 kernels 175.0
+paged B 4 gateupb2scoped attention_us 251.92 total_us 1522.85 kernels 174.0
+paged B 4 parstep4c attention_us 241.8 total_us 1507.92 kernels 174.0
+contig B1 fusedqkv attention_us 180.09 total_us 1346.49
+contig B1 parstep4c attention_us 181.15 total_us 1350.31
