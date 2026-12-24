@@ -1,0 +1,98 @@
+Note: Google Test filter = SplitKvTest.*:SplitKvBatchTest.*:PagedDispatchTest.*:ContiguousSplitKvDispatchTest.*
+[==========] Running 35 tests from 4 test suites.
+[----------] Global test environment set-up.
+[----------] 13 tests from SplitKvTest
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous (168 ms)
+[ RUN      ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+[       OK ] SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged (7 ms)
+[ RUN      ] SplitKvTest.SplitMatchesIndependentOracle
+[       OK ] SplitKvTest.SplitMatchesIndependentOracle (27 ms)
+[ RUN      ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+[       OK ] SplitKvTest.SplitContiguousAndPagedAgreeBitwise (8 ms)
+[ RUN      ] SplitKvTest.EmptyVisibleWindowIsAllZero
+[       OK ] SplitKvTest.EmptyVisibleWindowIsAllZero (0 ms)
+[ RUN      ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+[       OK ] SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits (0 ms)
+[ RUN      ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+[       OK ] SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect (0 ms)
+[ RUN      ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+[       OK ] SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics (1 ms)
+[ RUN      ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+[       OK ] SplitKvTest.ShortBlockTableIsGuardedWithoutFault (0 ms)
+[ RUN      ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters
+[       OK ] SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters (2 ms)
+[ RUN      ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+[       OK ] SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager (3 ms)
+[ RUN      ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+[       OK ] SplitKvTest.LateMaxForcesOnlineRescaleToMatter (2 ms)
+[ RUN      ] SplitKvTest.NonDefaultStreamMatchesDefaultStream
+[       OK ] SplitKvTest.NonDefaultStreamMatchesDefaultStream (0 ms)
+[----------] 13 tests from SplitKvTest (223 ms total)
+
+[----------] 1 test from SplitKvBatchTest
+[ RUN      ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+[       OK ] SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels (1 ms)
+[----------] 1 test from SplitKvBatchTest (1 ms total)
+
+[----------] 6 tests from ContiguousSplitKvDispatchTest
+[ RUN      ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials (7 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials
+[       OK ] ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials (5 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+[       OK ] ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial (6 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 15:52:16.068] [error] [428133] attention: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 15:52:16.069] [error] [428133] attention: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 15:52:16.071] [error] [428133] attention: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 15:52:16.072] [error] [428133] attention: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly (5 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (3 ms)
+[ RUN      ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill (1 ms)
+[----------] 6 tests from ContiguousSplitKvDispatchTest (29 ms total)
+
+[----------] 15 tests from PagedDispatchTest
+[ RUN      ] PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped
+[       OK ] PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped (1 ms)
+[ RUN      ] PagedDispatchTest.DirectModeSkipsGather
+[       OK ] PagedDispatchTest.DirectModeSkipsGather (1 ms)
+[ RUN      ] PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather
+[       OK ] PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather (9 ms)
+[ RUN      ] PagedDispatchTest.LegacyIsCaseInsensitive
+[2026-12-24 15:52:16.091] [warning] [428133] TLLM_PAGED_ATTENTION=legacy: decode 走 legacy gather 路径（direct 被显式关闭）
+[       OK ] PagedDispatchTest.LegacyIsCaseInsensitive (1 ms)
+[ RUN      ] PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput
+[       OK ] PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput (1 ms)
+[ RUN      ] PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps
+[       OK ] PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps (3 ms)
+[ RUN      ] PagedDispatchTest.InvalidModeValueFailsLoudly
+[2026-12-24 15:52:16.098] [error] [428133] attentionPaged: TLLM_PAGED_ATTENTION: unrecognized value "direkt" (expected auto | legacy | direct)
+[       OK ] PagedDispatchTest.InvalidModeValueFailsLoudly (1 ms)
+[ RUN      ] PagedDispatchTest.PrefillIgnoresTheSwitch
+[       OK ] PagedDispatchTest.PrefillIgnoresTheSwitch (1 ms)
+[ RUN      ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+[       OK ] PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath (3 ms)
+[ RUN      ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+[       OK ] PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass (5 ms)
+[ RUN      ] PagedDispatchTest.InvalidSplitKvValueFailsLoudly
+[2026-12-24 15:52:16.110] [error] [428133] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "abc" (expected an integer in [0, 32])
+[2026-12-24 15:52:16.111] [error] [428133] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "8x" (expected an integer in [0, 32])
+[2026-12-24 15:52:16.112] [error] [428133] attentionPaged: TLLM_ATTN_SPLITKV: value 99 out of range [0, 32]
+[2026-12-24 15:52:16.113] [error] [428133] attentionPaged: TLLM_ATTN_SPLITKV: unrecognized value "+4" (expected an integer in [0, 32])
+[       OK ] PagedDispatchTest.InvalidSplitKvValueFailsLoudly (4 ms)
+[ RUN      ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+[       OK ] PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits (8 ms)
+[ RUN      ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+[       OK ] PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass (3 ms)
+[ RUN      ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+[       OK ] PagedDispatchTest.SplitKvEntryActuallyWritesPartials (7 ms)
+[ RUN      ] PagedDispatchTest.SplitKvDoesNotAffectPrefill
+[       OK ] PagedDispatchTest.SplitKvDoesNotAffectPrefill (3 ms)
+[----------] 15 tests from PagedDispatchTest (58 ms total)
+
+[----------] Global test environment tear-down
+[==========] 35 tests from 4 test suites ran. (313 ms total)
+[  PASSED  ] 35 tests.

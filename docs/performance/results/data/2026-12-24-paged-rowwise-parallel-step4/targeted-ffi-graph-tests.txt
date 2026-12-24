@@ -1,0 +1,114 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start   1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous
+ 1/54 Test   #1: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassContiguous ...................   Passed    0.17 sec
+      Start   2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged
+ 2/54 Test   #2: SplitKvTest.NumSplitsOneIsBitwiseIdenticalToSinglePassPaged ........................   Passed    0.15 sec
+      Start   3: SplitKvTest.SplitMatchesIndependentOracle
+ 3/54 Test   #3: SplitKvTest.SplitMatchesIndependentOracle ..........................................   Passed    0.16 sec
+      Start   4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise
+ 4/54 Test   #4: SplitKvTest.SplitContiguousAndPagedAgreeBitwise ....................................   Passed    0.16 sec
+      Start   5: SplitKvTest.EmptyVisibleWindowIsAllZero
+ 5/54 Test   #5: SplitKvTest.EmptyVisibleWindowIsAllZero ............................................   Passed    0.15 sec
+      Start   6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits
+ 6/54 Test   #6: SplitKvTest.VisibleSmallerThanSplitsHasNeutralEmptySplits ..........................   Passed    0.14 sec
+      Start   7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect
+ 7/54 Test   #7: SplitKvTest.VisibleNotMultipleOfSplitsIsCorrect ....................................   Passed    0.16 sec
+      Start   8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics
+ 8/54 Test   #8: SplitKvTest.InvalidBlockIdsFollowZeroRowSemantics ..................................   Passed    0.15 sec
+      Start   9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault
+ 9/54 Test   #9: SplitKvTest.ShortBlockTableIsGuardedWithoutFault ...................................   Passed    0.14 sec
+      Start  10: SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters
+10/54 Test  #10: SplitKvTest.FusedCombineMatchesTwoPhaseBitwiseAndResetsCounters ....................   Passed    0.14 sec
+      Start  11: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager
+11/54 Test  #11: SplitKvTest.GraphReplayWithGrowingVisibleMatchesEager ..............................   Passed    0.16 sec
+      Start  12: SplitKvTest.LateMaxForcesOnlineRescaleToMatter
+12/54 Test  #12: SplitKvTest.LateMaxForcesOnlineRescaleToMatter .....................................   Passed    0.19 sec
+      Start  13: SplitKvTest.NonDefaultStreamMatchesDefaultStream
+13/54 Test  #13: SplitKvTest.NonDefaultStreamMatchesDefaultStream ...................................   Passed    0.23 sec
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+14/54 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ..........................   Passed    0.17 sec
+      Start  15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+15/54 Test  #15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials .................   Passed    0.28 sec
+      Start  16: ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials
+16/54 Test  #16: ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials .....   Passed    0.16 sec
+      Start  17: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+17/54 Test  #17: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial ..........   Passed    0.18 sec
+      Start  18: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+18/54 Test  #18: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly .......................   Passed    0.15 sec
+      Start  19: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+19/54 Test  #19: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...   Passed    0.15 sec
+      Start  20: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+20/54 Test  #20: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill ..........................   Passed    0.15 sec
+      Start  49: FFITest.PagedKVStrategyMatchesContiguous
+21/54 Test  #49: FFITest.PagedKVStrategyMatchesContiguous ...........................................   Passed   36.04 sec
+      Start  52: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+22/54 Test  #52: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise ..........   Passed    0.17 sec
+      Start  54: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+23/54 Test  #54: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ................   Passed    0.17 sec
+      Start  62: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+24/54 Test  #62: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ...........................   Passed    0.18 sec
+      Start  63: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5
+25/54 Test  #63: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5 .....................   Passed    0.18 sec
+      Start  66: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+26/54 Test  #66: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ............................   Passed    0.16 sec
+      Start 127: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+27/54 Test #127: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..............................   Passed   18.37 sec
+      Start 174: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+28/54 Test #174: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise ...........................   Passed    0.18 sec
+      Start 175: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+29/54 Test #175: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise ............................   Passed    0.16 sec
+      Start 176: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+30/54 Test #176: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise ..................   Passed    0.15 sec
+      Start 177: QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise
+31/54 Test #177: QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise ..........................   Passed    0.16 sec
+      Start 178: QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise
+32/54 Test #178: QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise ......   Passed    0.14 sec
+      Start 223: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped
+33/54 Test #223: PagedDispatchTest.DefaultModeIsDirectSoGatherIsSkipped .............................   Passed    0.15 sec
+      Start 224: PagedDispatchTest.DirectModeSkipsGather
+34/54 Test #224: PagedDispatchTest.DirectModeSkipsGather ............................................   Passed    0.14 sec
+      Start 225: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather
+35/54 Test #225: PagedDispatchTest.AutoAndDirectAreCaseInsensitiveAndSkipGather .....................   Passed    0.15 sec
+      Start 226: PagedDispatchTest.LegacyIsCaseInsensitive
+36/54 Test #226: PagedDispatchTest.LegacyIsCaseInsensitive ..........................................   Passed    0.16 sec
+      Start 227: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput
+37/54 Test #227: PagedDispatchTest.DirectAndLegacyProduceIdenticalLayerOutput .......................   Passed    0.15 sec
+      Start 228: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps
+38/54 Test #228: PagedDispatchTest.DirectAndLegacyAgreeAcrossSteps ..................................   Passed    0.15 sec
+      Start 229: PagedDispatchTest.InvalidModeValueFailsLoudly
+39/54 Test #229: PagedDispatchTest.InvalidModeValueFailsLoudly ......................................   Passed    0.14 sec
+      Start 230: PagedDispatchTest.PrefillIgnoresTheSwitch
+40/54 Test #230: PagedDispatchTest.PrefillIgnoresTheSwitch ..........................................   Passed    0.14 sec
+      Start 231: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath
+41/54 Test #231: PagedDispatchTest.SplitKvZeroAndOneUseTheSinglePassPath ............................   Passed    0.15 sec
+      Start 232: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass
+42/54 Test #232: PagedDispatchTest.DefaultDirectUsesSplitKv8WhileLegacyDefaultsToSinglePass .........   Passed    0.15 sec
+      Start 233: PagedDispatchTest.InvalidSplitKvValueFailsLoudly
+43/54 Test #233: PagedDispatchTest.InvalidSplitKvValueFailsLoudly ...................................   Passed    0.18 sec
+      Start 234: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits
+44/54 Test #234: PagedDispatchTest.SplitKvLegacyAndDirectAgreeBitwiseAtSameSplits ...................   Passed    0.15 sec
+      Start 235: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+45/54 Test #235: PagedDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...............   Passed    0.15 sec
+      Start 236: PagedDispatchTest.SplitKvEntryActuallyWritesPartials
+46/54 Test #236: PagedDispatchTest.SplitKvEntryActuallyWritesPartials ...............................   Passed    0.16 sec
+      Start 237: PagedDispatchTest.SplitKvDoesNotAffectPrefill
+47/54 Test #237: PagedDispatchTest.SplitKvDoesNotAffectPrefill ......................................   Passed    0.16 sec
+      Start 306: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+48/54 Test #306: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise ................   Passed    0.18 sec
+      Start 307: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+49/54 Test #307: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming ............................   Passed    0.16 sec
+      Start 313: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+50/54 Test #313: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise ...............   Passed    0.22 sec
+      Start 314: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+51/54 Test #314: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming ......................   Passed    0.27 sec
+      Start 321: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+52/54 Test #321: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise .......   Passed    0.33 sec
+      Start 322: W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise
+53/54 Test #322: W8A16MatMulTest.GateUpSiluLaneInputEpilogueMatchesStandardChainBitwise .............   Passed    0.23 sec
+      Start 323: W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming
+54/54 Test #323: W8A16MatMulTest.GateUpSiluLaneInputRejectsNonConforming ............................   Passed    0.16 sec
+
+100% tests passed, 0 tests failed out of 54
+
+Total Test time (real) =  63.27 sec

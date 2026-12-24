@@ -1,0 +1,59 @@
+2026-12-24 paged row-wise parallel Step4 analysis summary
+
+Scope
+- Correct baseline: 15170d5 (paged batch parallel Step4 already landed).
+- Final working tree: extends the same kParallelStep4=true instantiation to
+  attention_decode_paged_splitkv_kernel<false/true> (row-wise/scalar paged split-KV)
+  and strengthens SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels so
+  row 2 visible=263 with splits=4 enters the tile_size>=64 parallel path.
+- Continuous kernels remain kParallelStep4=false.
+
+Focused correctness
+- SplitKvTest.* / SplitKvBatchTest.* / PagedDispatchTest.* / ContiguousSplitKvDispatchTest.*:
+  35/35 passed.
+- The strengthened batch-vs-rowwise bitwise test covers visible lengths 0, 7, 263;
+  row 2 includes an invalid middle block id and crosses the parallel-Step4 threshold.
+
+SASS provenance
+- baseline15170 vs final: 123/123 functions common, exactly 2 mismatches:
+  attention_decode_paged_splitkv_kernel<false> and <true>.
+- measured final attrib binary vs finalcheck rebuild: 123/123 identical (mismatch 0).
+- continuous and paged batch instantiations remain unchanged.
+
+Real-model eager CUPTI (FFI strategy 1 paged, scalar row B=1, CUDA Graphs disabled)
+Four independent process runs per variant; values below are medians of per-run medians.
+
+prompt448 (default split8 gives chunk ~57, so the tile_size>=64 parallel branch is inactive):
+- baseline attention 211.50 us/step, total 1417.34 us/step
+- final    attention 200.43 us/step, total 1403.44 us/step
+- delta    attention -11.07 us (-5.23%), total -13.90 us (-0.98%)
+- interpretation: consistent codegen/layout side effect of the changed row-wise kernel,
+  not the parallel-Step4 mechanism.
+
+prompt960 (default split8 gives chunk ~120, so the parallel branch is active):
+- baseline attention 315.43 us/step, total 1521.62 us/step
+- final    attention 220.15 us/step, total 1424.82 us/step
+- delta    attention -95.28 us (-30.21%), total -96.80 us (-6.36%)
+- kernel count remains 197 per step in both variants.
+- final checksum 16350965996342904643 is the same in baseline/final for this fixed-input
+  canary workload; this is not a bitwise claim for split>1 numerics.
+
+Production CUDA Graph wall (FFI strategy 1 paged scalar row B=1, prompt960, 30 steps/process,
+6 alternating base/final rounds)
+- round deltas: +0.455%, -7.389%, -7.232%, -6.062%, -5.115%, -5.033%
+- median -5.589%, mean -5.063%, 5/6 rounds negative, range -7.389%..+0.455%
+- all wall processes share final checksum 14165295067729331612 for this fixed-input canary.
+
+Full validation
+- full ctest with real Qwen fixture: 324/324 passed; only optional second-model fixture skipped.
+- targeted FFI/paged/CUDA Graph/split-KV/fusion/gateup set: 54/54 passed.
+- compute-sanitizer memcheck: 89 tests passed, 0 errors.
+- compute-sanitizer racecheck: 89 tests passed, 0 hazards.
+- clang-format 18.1.8 no-regression gate versus HEAD:
+  kernels/attention.cu 11 -> 11; tests/test_attention_splitkv.cpp 23 -> 23.
+
+Resource note
+- cuobjdump static resource rows captured in resource-baseline.txt/resource-final.txt.
+  The row-wise non-fused instantiation register count changes 44 -> 40; fused remains 64.
+  Dynamic shared memory for both row-wise entry points grows by head_dim floats
+  (256 bytes at head_dim=64) for partial_hi.

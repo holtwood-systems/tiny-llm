@@ -1,0 +1,4 @@
+file head_violations current_violations
+kernels/attention.cu 11 11
+tests/test_attention_splitkv.cpp 23 23
+note: repository has pre-existing whole-file format debt; gate used here is no regression versus HEAD on touched files

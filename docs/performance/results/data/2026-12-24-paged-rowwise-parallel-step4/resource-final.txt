@@ -1,0 +1,3 @@
+ Function _ZN8tiny_llm7kernels37attention_decode_paged_splitkv_kernelILb0EEEvPK6__halfS4_S4_PKiPS2_fiiiS6_iiiPfiPj:
+  REG:40 STACK:0 SHARED:1024 LOCAL:0 CONSTANT[0]:1000 TEXTURE:0 SURFACE:0 SAMPLER:0
+ Function _ZN8tiny_llm7kernels31attention_decode_splitkv_kernelILb1EEEvPK6__halfS4_S4_PS2_fiiPKiiPfiPj:

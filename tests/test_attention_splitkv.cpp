@@ -703,9 +703,9 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     // 无法发现 group base `(e & ~127)` 接线错误。
     constexpr int hd = 64;
     constexpr int block_size = 8;
-    constexpr int max_blocks = 16;
+    constexpr int max_blocks = 64;
     constexpr int table_stride = max_blocks;
-    constexpr int table_len = 3;
+    constexpr int table_len = 40;
     constexpr int splits = 4;
     constexpr int q_stride = hq * hd;
     constexpr int kv_dim = hkv * hd;
@@ -723,7 +723,7 @@ TEST(SplitKvBatchTest, BatchedPagedSplitKvMatchesRowwiseKernels) {
     }
     // row 2 的中间块非法：必须与 row-wise 一样走 zero-row 语义。
     tables[2 * table_stride + 1] = max_blocks + 2;
-    const std::vector<int> visible = {0, 7, 23};
+    const std::vector<int> visible = {0, 7, 263};
 
     DeviceBuffer<half> dq(batch * q_stride), dk(pool_elems), dv(pool_elems),
         out_ref(batch * q_stride), out_batch(batch * q_stride), out_dual(batch * q_stride),

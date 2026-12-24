@@ -736,9 +736,11 @@ __global__ void attention_decode_paged_splitkv_kernel(
     half                   *q_smem =
         reinterpret_cast<half *>(reinterpret_cast<char *>(smem) + layout.q_offset_bytes());
 
-    char *tail = reinterpret_cast<char *>(smem) + layout.total_bytes();
-    int  *row_elem = reinterpret_cast<int *>(tail);
-    half *zero_row = reinterpret_cast<half *>(tail + ATTEND_TILE * sizeof(int));
+    char  *tail = reinterpret_cast<char *>(smem) + layout.total_bytes();
+    int   *row_elem = reinterpret_cast<int *>(tail);
+    half  *zero_row = reinterpret_cast<half *>(tail + ATTEND_TILE * sizeof(int));
+    float *partial_hi = reinterpret_cast<float *>(tail + ATTEND_TILE * sizeof(int) +
+                                                  static_cast<size_t>(head_dim) * sizeof(half));
 
     for (int d = tid; d < head_dim; d += nthreads) {
         q_smem[d] = query[q_head * head_dim + d];
@@ -767,9 +769,9 @@ __global__ void attention_decode_paged_splitkv_kernel(
     float    *pb =
         partial + (static_cast<size_t>(q_head) * num_splits + split) * static_cast<size_t>(stride);
 
-    decode_online_softmax_range<PagedRows, false>(q_smem, o, scores, red, out_acc, rows, begin, end,
-                                                  head_dim, scale, tid, nthreads, pb, pb + 1,
-                                                  pb + 2, visible_tokens >= 64);
+    decode_online_softmax_range<PagedRows, false, true>(
+        q_smem, o, scores, red, out_acc, rows, begin, end, head_dim, scale, tid, nthreads, pb,
+        pb + 1, pb + 2, visible_tokens >= 64, partial_hi, num_splits);
 
     if constexpr (kFusedCombine) {
         if (splitkv_last_block_arrives(combine_counters + q_head, num_splits, tid)) {
@@ -1021,7 +1023,8 @@ void attention_decode_paged_splitkv(const half *query, const half *k_pool_layer,
 
     AttentionSmemLayout layout{head_dim};
     const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
-                               static_cast<size_t>(head_dim) * sizeof(half);
+                               static_cast<size_t>(head_dim) * sizeof(half) +
+                               static_cast<size_t>(head_dim) * sizeof(float);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
 
     attention_decode_paged_splitkv_kernel<false><<<grid, 128, shared_size, stream>>>(
@@ -1053,7 +1056,8 @@ void attention_decode_paged_splitkv_fused(
 
     AttentionSmemLayout layout{head_dim};
     const size_t        shared_size = layout.total_bytes() + ATTEND_TILE * sizeof(int) +
-                               static_cast<size_t>(head_dim) * sizeof(half);
+                               static_cast<size_t>(head_dim) * sizeof(half) +
+                               static_cast<size_t>(head_dim) * sizeof(float);
     dim3 grid(static_cast<unsigned>(num_q_heads), static_cast<unsigned>(num_splits));
 
     attention_decode_paged_splitkv_kernel<true><<<grid, 128, shared_size, stream>>>(
