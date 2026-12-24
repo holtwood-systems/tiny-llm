@@ -1,0 +1,4 @@
+B 1 base append_epilogue_us 37.329 total_us 1418.803 kernels 197.0
+B 1 fused append_epilogue_us 35.069 total_us 1417.771 kernels 197.0
+B 8 base append_epilogue_us 297.293 total_us 9126.486 kernels 1549.0
+B 8 fused append_epilogue_us 282.202 total_us 9063.041 kernels 1549.0

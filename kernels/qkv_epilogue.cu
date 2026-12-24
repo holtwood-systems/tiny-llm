@@ -226,6 +226,57 @@ __global__ void qkv_bias_rope_append_decode_kernel(
     dst_v[static_cast<size_t>(append_pos) * kv_cols + vi] = add_bias_to_half(v[vi], v_bias[vi]);
 }
 
+// 连续 KV 单 token append 的 2D grid 变体：blockIdx.x = Q/K/V work item，
+// threadIdx.x = d；与 flat 版本逐元素算术相同，仅消除 runtime head/d 除法。
+__global__ void qkv_bias_rope_append_decode_tile_kernel(
+    half *__restrict__ q, const half *__restrict__ q_bias, const half *__restrict__ k,
+    const half *__restrict__ k_bias, const half *__restrict__ v, const half *__restrict__ v_bias,
+    const float *__restrict__ rope_cos, const float *__restrict__ rope_sin,
+    const int *__restrict__ rope_position, half *__restrict__ dst_k, half *__restrict__ dst_v,
+    const int *__restrict__ append_position, int num_q_heads, int num_kv_heads, int head_dim) {
+    const int item = blockIdx.x;
+    const int d = threadIdx.x;
+    const int half_d = head_dim / 2;
+    const int kv_cols = num_kv_heads * head_dim;
+    const int pos = rope_position[0];
+
+    if (item < num_q_heads) {
+        const int   h = item;
+        const int   qcol = h * head_dim + d;
+        float       x1 = add_bias_rounded_to_half(q[qcol], q_bias[qcol]);
+        float       x2 = add_bias_rounded_to_half(q[qcol + half_d], q_bias[qcol + half_d]);
+        const float cv = rope_cos[pos * half_d + d];
+        const float sv = rope_sin[pos * half_d + d];
+        q[qcol] = __float2half(detail::rope_rotate_first(x1, x2, cv, sv));
+        q[qcol + half_d] = __float2half(detail::rope_rotate_second(x1, x2, cv, sv));
+        return;
+    }
+
+    const int append_pos = append_position[0];
+    if (item < num_q_heads + num_kv_heads) {
+        const int    kh = item - num_q_heads;
+        const int    kcol = kh * head_dim + d;
+        float        x1 = add_bias_rounded_to_half(k[kcol], k_bias[kcol]);
+        float        x2 = add_bias_rounded_to_half(k[kcol + half_d], k_bias[kcol + half_d]);
+        const float  cv = rope_cos[pos * half_d + d];
+        const float  sv = rope_sin[pos * half_d + d];
+        const half   out1 = __float2half(detail::rope_rotate_first(x1, x2, cv, sv));
+        const half   out2 = __float2half(detail::rope_rotate_second(x1, x2, cv, sv));
+        const size_t base =
+            static_cast<size_t>(append_pos) * kv_cols + static_cast<size_t>(kh) * head_dim;
+        dst_k[base + d] = out1;
+        dst_k[base + d + half_d] = out2;
+        return;
+    }
+
+    const int vi_item = item - num_q_heads - num_kv_heads;
+    const int kh = vi_item >> 1;
+    const int part = vi_item & 1;
+    const int local_idx = kh * head_dim + part * half_d + d;
+    dst_v[static_cast<size_t>(append_pos) * kv_cols + local_idx] =
+        add_bias_to_half(v[local_idx], v_bias[local_idx]);
+}
+
 template <bool PerTokenPositions>
 void launch_qkv_bias_rope_scatter(half *q, const half *q_bias, const half *k, const half *k_bias,
                                   const half *v, const half *v_bias, const float *rope_cos,
@@ -304,7 +355,15 @@ void qkv_bias_rope_append_decode(half *q, const half *q_bias, const half *k, con
         return;
     }
 
-    const int     half_d = head_dim / 2;
+    const int half_d = head_dim / 2;
+    if (half_d <= 1024) {
+        const int items = num_q_heads + 3 * num_kv_heads;
+        qkv_bias_rope_append_decode_tile_kernel<<<static_cast<unsigned>(items),
+                                                  static_cast<unsigned>(half_d), 0, stream>>>(
+            q, q_bias, k, k_bias, v, v_bias, rope_cos, rope_sin, rope_position, dst_k, dst_v,
+            append_position, num_q_heads, num_kv_heads, head_dim);
+        return;
+    }
     const int     total = num_q_heads * half_d + num_kv_heads * half_d + num_kv_heads * head_dim;
     constexpr int block = 256;
     const int     grid = (total + block - 1) / block;

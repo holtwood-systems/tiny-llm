@@ -1,0 +1,20 @@
+[2026-12-24 13:07:49.575] [info] [385217] Parsing GGUF file: /home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 13:07:49.576] [info] [385217] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 13:07:49.604] [info] [385217] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 13:07:49.604] [info] [385217] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 13:07:49.604] [info] [385217] Loading GGUF model from: /home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 13:07:49.604] [info] [385217] Parsing GGUF file: /home/shane/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+[2026-12-24 13:07:49.604] [info] [385217] GGUF header: version=3, tensors=291, metadata_entries=26
+[2026-12-24 13:07:49.628] [info] [385217] GGUF parsing complete. Data offset: 5947744
+[2026-12-24 13:07:49.628] [info] [385217] Extracted model config: hidden_dim=896, num_layers=24, num_heads=14, num_kv_heads=2, vocab_size=151936
+[2026-12-24 13:07:49.628] [info] [385217] Model config: hidden_dim=896, num_layers=24, vocab_size=151936
+step,wall_ms,kernels,checksum,ffi_graphs,kv_path
+0,15.124392,1549,9392543622000124771,,contiguous
+1,24.502774,1549,9392543622000124771,,contiguous
+2,24.012806,1549,9392543622000124771,,contiguous
+3,20.318915,1549,9392543622000124771,,contiguous
+4,23.968576,1549,9392543622000124771,,contiguous
+5,14.343861,1549,9392543622000124771,,contiguous
+6,17.102841,1549,10161630015549018151,,contiguous
+7,15.069791,1549,10161630015549018151,,contiguous
+final_checksum,8792930445340837763

@@ -22,8 +22,10 @@ row/head/d；SASS 中可见多组 `IMAD.HI.U32`、`MUFU.RCP` 除法序列。B=8 
    `add_bias_rounded_to_half`、`detail::rope_rotate_first/second`、`add_bias_to_half`
    与相同 scatter 地址公式，逐元素独立，因此输出逐 bit 不变。
 3. `half_d <= 1024` 时使用新 kernel；更大 head_dim 保留原 flat kernel fallback。
-4. 不改 API、layout、workspace、数据流或 kernel 节点数；continuous append 与 prefill
-   路径不变。
+4. 不改 API、layout、workspace、数据流或 kernel 节点数；prefill 路径不变。
+5. 后续将同一 2D grid item×d 映射扩展到 `qkv_bias_rope_append_decode_kernel`
+   （continuous 单 token append，无 row 维，grid=items/block=half_d）；`half_d<=1024`
+   走 tile kernel，否则保留原 flat fallback。逐元素 bias/RoPE/append 算术不变。
 
 实现与测量证据见
 [RTX 5070 Ti QKV epilogue 2D grid 报告](../../../../docs/performance/results/2026-12-24-rtx5070ti-qkv-epilogue-2d-grid.md)。
@@ -36,8 +38,9 @@ row/head/d；SASS 中可见多组 `IMAD.HI.U32`、`MUFU.RCP` 除法序列。B=8 
   几何实例化多套 kernel，通用性与维护成本差，2D grid 直接消除除法更干净。
 - **保持 flat kernel** — 最安全；但每线程多组整数除法且 blocks 少，真实模型 epilogue
   有稳定约3.7–3.8 μs/step 收益，放弃可惜。
-- **同时重写 contiguous append kernel** — 最强理由是可覆盖 continuous 路径；但本轮
-  没有该路径性能证据，先只改 paged scatter/batch epilogue，避免无证据扩散。
+- **只在 paged scatter/batch 改，continuous append 保持 flat** — 最强理由是缩小首轮
+  半径；后续 continuous 真实模型测量显示 append epilogue B=1 -6.1%、B=8 -5.1% 且
+  bitwise 通过，因此作为同映射扩展纳入，不再保留该限制。
 - **融合进 QKV matmul** — 可少一个 kernel 边界，但跨 warp 数据依赖/布局复杂，远超本轮
   launch 映射优化，否决。
 
@@ -54,12 +57,21 @@ row/head/d；SASS 中可见多组 `IMAD.HI.U32`、`MUFU.RCP` 除法序列。B=8 
   无法分辨0.2%收益）；B=4 6轮 median **-0.877%**、mean -0.911%、5/6负；合并12轮
   median **-0.805%**、mean -0.663%、8/12负。wall 只作弱支持，不夸大端到端收益。
   final checksum 全部一致。
+- continuous append 扩展（baseline `2fc4e48`，FFI strategy 2，prompt448）：
+  B=1 append epilogue `37.329 → 35.069 μs/step`（**-6.1%**），total 观测
+  `1418.803 → 1417.771 μs`（约0.16%因果收益）；B=8 continuous（FFI 逐行）append
+  `297.293 → 282.202 μs`（**-5.1%**），total `9126.486 → 9063.041 μs`（约0.7%）；
+  kernel 数保持197/1549，checksum 一致。B=1 total 很小，不外推到所有 continuous 负载。
 - codegen：flat batch regs28/static lines693 → tile batch regs26/lines208；flat scalar
   regs28 → tile scalar regs32，均无 spill/local。tile scalar 本轮没有性能声明，但
   bitwise 门禁通过；`half_d>1024` 仍回退原 flat kernel。其余 117 个 baseline device
-  function normalized SASS 全部保持，测量 binary 与最终 build 119/119 streams 一致。
+  function normalized SASS 全部保持，测量 binary 与最终 build 119/119 streams 一致；
+  append 扩展后 baseline 119/119 保持，新增1个 append tile kernel，测量 binary 与
+  最终 build 120/120 streams 一致。
 
 验证记录：`QkvEpilogueTest` scalar/batch/append 3/3 bitwise 通过；真实 Qwen fixture 下
 完整 ctest 0 failed out of 321（仅可选第二模型 fixture skip）；targeted FFI/paged/CUDA
 Graph 16/16；compute-sanitizer memcheck 0 errors、racecheck 0 hazards；B=4/8 eager 与
-wall final checksum 均一致。
+wall final checksum 均一致。continuous append 扩展通过 `QkvEpilogueTest` append bitwise、
+continuous B=1/B=8 eager CUPTI checksum 一致与 targeted sanitizer（12 tests 0 errors/
+0 hazards）。
