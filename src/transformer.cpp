@@ -825,7 +825,8 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
     // 修复：每个投影必须用自己的 group_size 反量化 scale 索引。此前 wk/wv/wo
     // 复用 wq 的值，一旦各张量 group_size 不同（重量化/异构量化），scale 行号
     // (k/group) 整体错位，K/V/输出静默错误。
-    (void)position; // 位置已由 device rope_pos / decode_len 间接提供（graph 重放前置）
+    // position 仅用于 continuous decode 的 host 侧默认 split 选择；实际 RoPE/可见长度
+    // 仍由 device rope_pos/decode_len 提供（graph 重放前置）。
 
     // Q projection: [num_tokens, hidden_dim] @ [hidden_dim, num_heads * head_dim]
     // 任务 C1：传转置布局（data_t/scales_t），M==1 decode 时走 coalesced 快路径。
@@ -916,8 +917,11 @@ Result<void> TransformerLayer::attention(const half *x, half *output, KVCacheMan
         // visible via getSeqLen() until the caller advances once after all layers.
         // visible_len 由 device 端 int 提供（CUDA Graph 重放前置条件），
         // 其值在 decodeStep 中设为 current_seq_len + 1。
-        // continuous 默认与 paged direct 一样使用 split-KV=8；显式 0/1 回退单遍。
-        const auto split_result = resolveAttnSplitKv(8);
+        // continuous decode：env 未设置时按 host position+1（visible_len）选择默认；
+        // visible>=384 时 split16 在 RTX 5070 Ti 长窗口更快，短窗口保留 split8。
+        // 显式 TLLM_ATTN_SPLITKV 始终覆盖；0/1 回退单遍。
+        const int  default_splits = (position + 1 >= 384) ? 16 : 8;
+        const auto split_result = resolveAttnSplitKv(default_splits);
         if (split_result.isErr()) {
             TLLM_ERROR("attention: {}", split_result.error());
             return Result<void>::err(split_result.error());

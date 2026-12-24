@@ -1,0 +1,6 @@
+0 base 1.91492 fused 1.91418 delta% -0.0386
+1 base 2.01494 fused 2.06163 delta% 2.3172
+2 base 2.16246 fused 2.22697 delta% 2.9832
+3 base 2.20763 fused 2.24905 delta% 1.8762
+n 4 median 2.096705393131554 mean 1.784485860418437 neg 1 range -0.03864391201721027 2.9831765674278503
+checksums? generated_tokens {(64, True)}

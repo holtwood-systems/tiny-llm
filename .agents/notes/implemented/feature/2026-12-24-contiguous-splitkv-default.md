@@ -15,7 +15,9 @@ continuous 入口没有接线。
 
 continuous decode 接入既有 `attention_decode_splitkv`。`TLLM_ATTN_SPLITKV` 未设置时默认
 split=8；显式 `0/1` 回退旧单遍；显式 `2..32` 使用对应 split；非法取值显式报错。prefill
-不使用该开关。选择固定 8 而不是 4 或 16 是折中：当前 RTX 5070 Ti 完整模型 sweep 中，
+不使用该开关。 **2026-12-24 后续更新**：env 未设置时，continuous decode 按 host
+visible_len=`position+1` 选择 `>=384 ? 16 : 8`；显式 env 仍覆盖，短窗口仍为8，详见
+[continuous split-KV visible threshold](./2026-12-24-continuous-splitkv-visible-threshold.md)。选择固定 8 而不是 4 或 16 是折中：当前 RTX 5070 Ti 完整模型 sweep 中，
 短 prompt（1 token + 64 decode）split8 mean-of-means 1.597 ms，略优于 split4 的
 1.606 ms 与 split16 的 1.622 ms；长 prompt（449 tokens + 64 decode）split8 为
 1.827 ms，落后 split16 的 1.766 ms 约 3.4%，但显著优于 split4 的 1.992 ms。它与

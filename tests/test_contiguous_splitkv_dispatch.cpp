@@ -161,7 +161,7 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
         int                               hidden_dim = 0;
     };
 
-    static void buildModel(Fixture &f) {
+    static void buildModel(Fixture &f, int max_seq_len = 64) {
         f.config.vocab_size = 64;
         f.config.hidden_dim = 64;
         f.config.num_layers = 1;
@@ -169,7 +169,7 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
         f.config.num_kv_heads = 1;
         f.config.head_dim = 32;
         f.config.intermediate_dim = 32;
-        f.config.max_seq_len = 64;
+        f.config.max_seq_len = max_seq_len;
         f.config.rope_theta = 10000.0f;
         f.config.rms_norm_eps = 1e-5f;
 
@@ -222,8 +222,8 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
         f.weights.rms_ffn_weight = nullptr;
     }
 
-    static void buildFixture(Fixture &f) {
-        buildModel(f);
+    static void buildFixture(Fixture &f, int prompt_len = kPrompt, int max_seq_len = 64) {
+        buildModel(f, max_seq_len);
         f.hidden_dim = f.config.hidden_dim;
 
         KVCacheConfig kvc;
@@ -247,10 +247,10 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
 
         const int zero = 0;
         f.rope_pos.copyFromHost(&zero, 1);
-        auto r = f.layer->forwardPrefill(f.hidden.data(), *f.cache, f.seq_id, kPrompt,
+        auto r = f.layer->forwardPrefill(f.hidden.data(), *f.cache, f.seq_id, prompt_len,
                                          f.rope_pos.data(), f.d_cos.data(), f.d_sin.data(), 0);
         ASSERT_TRUE(r.isOk()) << r.error();
-        ASSERT_TRUE(f.cache->advanceSeqLen(f.seq_id, kPrompt).isOk());
+        ASSERT_TRUE(f.cache->advanceSeqLen(f.seq_id, prompt_len).isOk());
         ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
     }
 
@@ -286,8 +286,7 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
         return true;
     }
 
-    static Result<void> runDecodeResult(Fixture &f, int step) {
-        const int pos = kPrompt + step;
+    static Result<void> runDecodeAt(Fixture &f, int pos) {
         const int vis = pos + 1;
         f.decode_len.copyFromHost(&vis, 1);
         f.rope_pos.copyFromHost(&pos, 1);
@@ -300,6 +299,10 @@ class ContiguousSplitKvDispatchTest : public ::testing::Test {
             if (adv.isErr()) return Result<void>::err(adv.error());
         }
         return r;
+    }
+
+    static Result<void> runDecodeResult(Fixture &f, int step) {
+        return runDecodeAt(f, kPrompt + step);
     }
 
     static std::vector<half> runDecode(Fixture &f, int step) {
@@ -337,6 +340,38 @@ TEST_F(ContiguousSplitKvDispatchTest, DefaultUsesSplitKv8AndWritesPartials) {
     poisonPartial(f);
     runDecode(f, 0);
     EXPECT_TRUE(partialSlotsWritten(f, 8)) << "默认 split=8 未执行 partial kernel";
+    freeModel(f);
+}
+
+// 长 visible（>=384）默认必须等价显式 split16 并写满 16 槽 partial。
+TEST_F(ContiguousSplitKvDispatchTest, LongVisibleDefaultUsesSplitKv16AndWritesPartials) {
+    auto run_long = [](const char *split) {
+        ScopedEnv split_env("TLLM_ATTN_SPLITKV", split);
+        Fixture   f;
+        buildFixture(f, /*prompt_len=*/384, /*max_seq_len=*/512);
+        const int pos = 384;
+        auto      r = runDecodeAt(f, pos);
+        EXPECT_TRUE(r.isOk()) << r.error();
+        EXPECT_EQ(cudaDeviceSynchronize(), cudaSuccess);
+        std::vector<half> out(static_cast<size_t>(f.hidden_dim));
+        CUDA_CHECK(cudaMemcpy(out.data(), f.hidden.data() + static_cast<size_t>(pos) * f.hidden_dim,
+                              static_cast<size_t>(f.hidden_dim) * sizeof(half),
+                              cudaMemcpyDeviceToHost));
+        freeModel(f);
+        return out;
+    };
+
+    const auto unset = run_long(nullptr);
+    const auto split16 = run_long("16");
+    EXPECT_TRUE(bitwiseEqual(unset, split16))
+        << "visible=385 默认 split 应与显式 16 一致，max|diff|=" << maxAbsDiff(unset, split16);
+
+    ScopedEnv split_env("TLLM_ATTN_SPLITKV", nullptr);
+    Fixture   f;
+    buildFixture(f, /*prompt_len=*/384, /*max_seq_len=*/512);
+    poisonPartial(f);
+    ASSERT_TRUE(runDecodeAt(f, 384).isOk());
+    EXPECT_TRUE(partialSlotsWritten(f, 16)) << "长 visible 默认未执行 split16 partial kernel";
     freeModel(f);
 }
 

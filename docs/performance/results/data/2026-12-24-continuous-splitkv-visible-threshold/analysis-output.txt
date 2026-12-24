@@ -1,0 +1,6 @@
+B 1 nondual attention_us 192.64 total_us 1392.66 kernels 197.0
+B 1 adapt attention_us 181.36 total_us 1385.89 kernels 197.0
+B 8 nondual attention_us 1529.76 total_us 8884.0 kernels 1549.0
+B 8 adapt attention_us 1449.63 total_us 8834.28 kernels 1549.0
+B1 adapt-s8 attention_us 194.04 total_us 1403.07
+B1 adapt-s16 attention_us 181.53 total_us 1397.7
