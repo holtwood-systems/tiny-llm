@@ -1,0 +1,12 @@
+B 8
+base qkv_epilogue_us 44.238 total_us 1868.787
+fused128 qkv_epilogue_us 43.794 total_us 1871.664
+fused64 qkv_epilogue_us 43.253 total_us 1867.146
+prep qkv_epilogue_us 43.941 total_us 1868.8
+tile qkv_epilogue_us 40.525 total_us 1860.908
+B 4
+base qkv_epilogue_us 44.104 total_us 1563.724
+fused128 qkv_epilogue_us 43.214 total_us 1551.75
+fused64 qkv_epilogue_us 42.63 total_us 1565.626
+prep qkv_epilogue_us 44.451 total_us 1563.385
+tile qkv_epilogue_us 40.296 total_us 1555.475

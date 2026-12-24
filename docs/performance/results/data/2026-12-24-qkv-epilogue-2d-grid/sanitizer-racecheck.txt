@@ -1,0 +1,89 @@
+========= COMPUTE-SANITIZER
+Note: Google Test filter = QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise:QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise:RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise:RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise:FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4:W8A16MatMulTest.Fp16LaneInputSmallM*:W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise:W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise:ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise:W8A16MatMulTest.GateUpSiluEpiloguePairWrite*
+[==========] Running 11 tests from 5 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from ExecutionCommonTest
+[ RUN      ] ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+[       OK ] ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise (438 ms)
+[----------] 1 test from ExecutionCommonTest (438 ms total)
+
+[----------] 1 test from FfiPagedDispatchTest
+[ RUN      ] FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4
+[2026-12-24 12:57:48.032] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:48.032] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:48.032] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:48.033] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:48.033] [info] [381333] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:48.033] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:48.033] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:48.033] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:48.033] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:48.033] [info] [381333] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 12:57:48.194] [info] [381333] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 12:57:50.248] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:50.248] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:50.248] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:50.248] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:50.248] [info] [381333] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:50.248] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:50.248] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:50.248] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:50.248] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:50.248] [info] [381333] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 12:57:50.393] [info] [381333] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 12:57:52.432] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:52.432] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:52.432] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:52.432] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:52.432] [info] [381333] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:52.432] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:52.432] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:52.432] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:52.432] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:52.432] [info] [381333] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 12:57:52.577] [info] [381333] Tied output embedding detected: lm_head uses token_embd.weight
+[2026-12-24 12:57:53.742] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:53.742] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:53.742] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:53.742] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:53.742] [info] [381333] Loading GGUF model from: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:53.742] [info] [381333] Parsing GGUF file: /tmp/tiny_llm_ffidisp_model_381333.gguf
+[2026-12-24 12:57:53.742] [info] [381333] GGUF header: version=3, tensors=26, metadata_entries=10
+[2026-12-24 12:57:53.742] [info] [381333] GGUF parsing complete. Data offset: 2592
+[2026-12-24 12:57:53.742] [info] [381333] Extracted model config: hidden_dim=128, num_layers=2, num_heads=4, num_kv_heads=2, vocab_size=64
+[2026-12-24 12:57:53.742] [info] [381333] Model config: hidden_dim=128, num_layers=2, vocab_size=64
+[2026-12-24 12:57:53.887] [info] [381333] Tied output embedding detected: lm_head uses token_embd.weight
+[       OK ] FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4 (7021 ms)
+[----------] 1 test from FfiPagedDispatchTest (7021 ms total)
+
+[----------] 2 tests from RMSNormTest
+[ RUN      ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.FusedAddRMSNormDualWriteMatchesStandardAndPermutedBitwise (47 ms)
+[ RUN      ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise
+[       OK ] RMSNormTest.PlainRMSNormDualWriteMatchesStandardAndPermutedBitwise (22 ms)
+[----------] 2 tests from RMSNormTest (70 ms total)
+
+[----------] 2 tests from QkvEpilogueTest
+[ RUN      ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise (21 ms)
+[ RUN      ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+[       OK ] QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise (20 ms)
+[----------] 2 tests from QkvEpilogueTest (42 ms total)
+
+[----------] 5 tests from W8A16MatMulTest
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise (33 ms)
+[ RUN      ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+[       OK ] W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming (0 ms)
+[ RUN      ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.LaneInputPermutedNonResidualMatchesStandardChainBitwise (106 ms)
+[ RUN      ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+[       OK ] W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise (240 ms)
+[ RUN      ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+[       OK ] W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise (405 ms)
+[----------] 5 tests from W8A16MatMulTest (786 ms total)
+
+[----------] Global test environment tear-down
+[==========] 11 tests from 5 test suites ran. (8359 ms total)
+[  PASSED  ] 11 tests.
+========= RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

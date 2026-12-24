@@ -1,0 +1,38 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 1/16 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ......................   Passed    0.24 sec
+      Start  48: FFITest.PagedKVStrategyMatchesContiguous
+ 2/16 Test  #48: FFITest.PagedKVStrategyMatchesContiguous .......................................   Passed   35.34 sec
+      Start  51: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+ 3/16 Test  #51: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise ......   Passed    0.16 sec
+      Start  53: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+ 4/16 Test  #53: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ............   Passed    0.35 sec
+      Start  61: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+ 5/16 Test  #61: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi .......................   Passed    0.18 sec
+      Start  62: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4
+ 6/16 Test  #62: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit4 .................   Passed    0.18 sec
+      Start  65: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+ 7/16 Test  #65: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ........................   Passed    0.18 sec
+      Start 126: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+ 8/16 Test #126: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..........................   Passed   17.48 sec
+      Start 173: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+ 9/16 Test #173: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise .......................   Passed    0.19 sec
+      Start 174: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+10/16 Test #174: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise ........................   Passed    0.15 sec
+      Start 175: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+11/16 Test #175: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise ..............   Passed    0.16 sec
+      Start 303: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+12/16 Test #303: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise ............   Passed    0.16 sec
+      Start 304: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+13/16 Test #304: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming ........................   Passed    0.14 sec
+      Start 310: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+14/16 Test #310: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise ...........   Passed    0.22 sec
+      Start 311: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+15/16 Test #311: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming ..................   Passed    0.14 sec
+      Start 318: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+16/16 Test #318: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise ...   Passed    0.28 sec
+
+100% tests passed, 0 tests failed out of 16
+
+Total Test time (real) =  55.56 sec
