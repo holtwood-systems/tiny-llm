@@ -615,14 +615,14 @@ Result<void> TransformerLayer::forwardPagedBatch(half *hidden_states, const Page
         return Result<void>::err(mode_result.error());
     }
     const bool use_direct = mode_result.value() == PagedAttentionMode::Direct;
-    // B=8 batch attention 已有 112 个 qhead；split4 提供 448 blocks/1792 warps，
-    // 额外 split8 固定成本在 RTX 5070 Ti 上反而更慢。只在 env 未设置且确实走
-    // batched fused split-KV 的 B=8 路径把默认改为 4；B=2/4、非 contiguous fallback、
-    // scalar/continuous/legacy 保持原默认。显式 TLLM_ATTN_SPLITKV 始终覆盖。
+    // B=8 有14个 qhead；RTX 5070 Ti 为70 SM，split5 的 14×5=70 blocks 正好一波，
+    // 比 split4 的56 blocks（14 SM 空闲）更快；split6 的84 blocks 会形成第二波。
+    // 只在 env 未设置且确实走 batched fused split-KV 的 B=8 路径默认5；B=2/4、
+    // 非 contiguous fallback、scalar/continuous/legacy 保持原默认。显式 env 始终覆盖。
     const bool batch_attention_layout = use_direct && contiguous_block_tables &&
                                         contiguous_decode_len && same_visible_blocks &&
                                         batch <= ws_->attn_partial_rows;
-    const int  default_splits = !use_direct ? 1 : ((batch_attention_layout && batch == 8) ? 4 : 8);
+    const int  default_splits = !use_direct ? 1 : ((batch_attention_layout && batch == 8) ? 5 : 8);
     const auto split_result = resolveAttnSplitKv(default_splits);
     if (split_result.isErr()) {
         return Result<void>::err(split_result.error());

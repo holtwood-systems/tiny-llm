@@ -84,3 +84,7 @@ graph replay；既有 split/env 路由与非法值测试保持通过。真实 Qw
 ctest 0 failed out of 321（仅可选第二模型 fixture skip）；targeted FFI/paged/CUDA
 Graph 13/13；compute-sanitizer memcheck 0 errors、racecheck 0 hazards；B=4/8 eager
 与 wall final checksum 均一致。
+
+后续更新：B=8 paged direct batch 默认已从 split4 改为 split5（70 SM×14 qheads 正好
+70 blocks 一波），见
+[B=8 split5 默认](./2026-12-24-batch8-splitkv5-default.md)。

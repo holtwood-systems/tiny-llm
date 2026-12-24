@@ -1,0 +1,13 @@
+split sweep
+B 8 s 3 attention_us 460.39 total_us 1909.87
+B 8 s 4 attention_us 378.13 total_us 1826.18
+B 8 s 5 attention_us 351.26 total_us 1807.57
+B 8 s 6 attention_us 472.24 total_us 1921.84
+B 8 s 7 attention_us 452.18 total_us 1897.84
+B 4 s 6 attention_us 277.31 total_us 1545.75
+B 4 s 8 attention_us 251.14 total_us 1519.22
+B 4 s 10 attention_us 252.59 total_us 1518.35
+B 4 s 12 attention_us 356.75 total_us 1626.7
+default
+B 8 attention_us 351.33 total_us 1797.3 kernels 175.0
+B 4 attention_us 251.69 total_us 1532.63 kernels 174.0

@@ -821,9 +821,9 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMatchesScalarThroughCAbi) {
     EXPECT_EQ(batched, scalar);
 }
 
-// B=8 默认 split 选择：B=8 应等价显式 split4；B=4 仍应等价显式 split8。
+// B=8 默认 split 选择：B=8 应等价显式 split5；B=4 仍应等价显式 split8。
 // 用完整 C ABI 输出严格比较锁定默认路由，且两次运行都覆盖 eager + graph replay。
-TEST_F(FfiPagedDispatchTest, Batch8DefaultSplitKvMatchesExplicitSplit4) {
+TEST_F(FfiPagedDispatchTest, Batch8DefaultSplitKvMatchesExplicitSplit5) {
     EnvGuard bd("TLLM_BATCH_DECODE"), paged("TLLM_PAGED_ATTENTION"), splitkv("TLLM_ATTN_SPLITKV");
     bd.set("1");
     paged.unset();
@@ -887,8 +887,8 @@ TEST_F(FfiPagedDispatchTest, Batch8DefaultSplitKvMatchesExplicitSplit4) {
     };
 
     const auto b8_default = run(8, nullptr);
-    const auto b8_split4 = run(8, "4");
-    EXPECT_EQ(b8_default, b8_split4);
+    const auto b8_split5 = run(8, "5");
+    EXPECT_EQ(b8_default, b8_split5);
     const auto b4_default = run(4, nullptr);
     const auto b4_split8 = run(4, "8");
     EXPECT_EQ(b4_default, b4_split8);

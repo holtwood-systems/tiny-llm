@@ -1,0 +1,54 @@
+Internal ctest changing into directory: /home/shane/github/holtwood-system/tiny-llm/build-sm120
+Test project /home/shane/github/holtwood-system/tiny-llm/build-sm120
+      Start  14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels
+ 1/24 Test  #14: SplitKvBatchTest.BatchedPagedSplitKvMatchesRowwiseKernels ..........................   Passed    0.17 sec
+      Start  15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials
+ 2/24 Test  #15: ContiguousSplitKvDispatchTest.DefaultUsesSplitKv8AndWritesPartials .................   Passed    0.15 sec
+      Start  16: ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials
+ 3/24 Test  #16: ContiguousSplitKvDispatchTest.LongVisibleDefaultUsesSplitKv16AndWritesPartials .....   Passed    0.18 sec
+      Start  17: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial
+ 4/24 Test  #17: ContiguousSplitKvDispatchTest.ZeroAndOneUseSinglePassAndDoNotTouchPartial ..........   Passed    0.16 sec
+      Start  18: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly
+ 5/24 Test  #18: ContiguousSplitKvDispatchTest.InvalidSplitKvValueFailsLoudly .......................   Passed    0.17 sec
+      Start  19: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass
+ 6/24 Test  #19: ContiguousSplitKvDispatchTest.SplitKvChangesNumericsOnlySlightlyVersusSinglePass ...   Passed    0.29 sec
+      Start  20: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill
+ 7/24 Test  #20: ContiguousSplitKvDispatchTest.SplitKvDoesNotAffectPrefill ..........................   Passed    0.15 sec
+      Start  49: FFITest.PagedKVStrategyMatchesContiguous
+ 8/24 Test  #49: FFITest.PagedKVStrategyMatchesContiguous ...........................................   Passed   35.06 sec
+      Start  52: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise
+ 9/24 Test  #52: ExecutionCommonTest.BatchLaneInputHelperMatchesStandardPostprocessBitwise ..........   Passed    0.16 sec
+      Start  54: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth
+10/24 Test  #54: FfiPagedDispatchTest.ScalarDecodeGraphMatchesEagerAcrossBlockGrowth ................   Passed    0.17 sec
+      Start  62: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi
+11/24 Test  #62: FfiPagedDispatchTest.BatchDecodeMatchesScalarThroughCAbi ...........................   Passed    0.16 sec
+      Start  63: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5
+12/24 Test  #63: FfiPagedDispatchTest.Batch8DefaultSplitKvMatchesExplicitSplit5 .....................   Passed    0.17 sec
+      Start  66: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar
+13/24 Test  #66: FfiPagedDispatchTest.BatchDecodeGraphBucketsMatchScalar ............................   Passed    0.16 sec
+      Start 127: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph
+14/24 Test #127: InferenceEngineTest.CudaGraphsGenerateMatchesNonGraph ..............................   Passed   17.59 sec
+      Start 174: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise
+15/24 Test #174: QkvEpilogueTest.ScalarMatchesBiasRopeScatterChainBitwise ...........................   Passed    0.17 sec
+      Start 175: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise
+16/24 Test #175: QkvEpilogueTest.BatchMatchesBiasRopeScatterChainBitwise ............................   Passed    0.14 sec
+      Start 176: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise
+17/24 Test #176: QkvEpilogueTest.ContiguousDecodeMatchesBiasRopeAppendChainBitwise ..................   Passed    0.16 sec
+      Start 177: QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise
+18/24 Test #177: QkvFusedAppendTest.MatchesProjectionAndAppendChainBitwise ..........................   Passed    0.14 sec
+      Start 178: QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise
+19/24 Test #178: QkvFusedAppendTest.PagedBatchMatchesLaneInputProjectionAndScatterChainBitwise ......   Passed    0.18 sec
+      Start 306: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise
+20/24 Test #306: W8A16MatMulTest.Fp16LaneInputSmallMMatchesStandardTransposedBitwise ................   Passed    0.16 sec
+      Start 307: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming
+21/24 Test #307: W8A16MatMulTest.Fp16LaneInputSmallMRejectsNonConforming ............................   Passed    0.14 sec
+      Start 313: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise
+22/24 Test #313: W8A16MatMulTest.PairInputPermutedResidualMatchesStandardChainBitwise ...............   Passed    0.20 sec
+      Start 314: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming
+23/24 Test #314: W8A16MatMulTest.PairInputPermutedResidualRejectsNonConforming ......................   Passed    0.14 sec
+      Start 321: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise
+24/24 Test #321: W8A16MatMulTest.GateUpSiluEpiloguePairWriteMatchesStandardAndPermutedBitwise .......   Passed    0.29 sec
+
+100% tests passed, 0 tests failed out of 24
+
+Total Test time (real) =  56.47 sec
