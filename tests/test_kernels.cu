@@ -1882,8 +1882,8 @@ void expectHalfBitsEqual(const std::vector<half> &ref, const std::vector<half> &
     ASSERT_EQ(ref.size(), got.size()) << label;
     for (size_t i = 0; i < ref.size(); ++i) {
         if (std::memcmp(&ref[i], &got[i], sizeof(half)) != 0) {
-            ADD_FAILURE() << label << " bit mismatch at " << i << ": ref="
-                          << __half2float(ref[i]) << " got=" << __half2float(got[i]);
+            ADD_FAILURE() << label << " bit mismatch at " << i << ": ref=" << __half2float(ref[i])
+                          << " got=" << __half2float(got[i]);
             return;
         }
     }
@@ -1895,20 +1895,20 @@ TEST(QkvEpilogueTest, ScalarMatchesBiasRopeScatterChainBitwise) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     cudaSetDevice(0);
 
-    const int num_q_heads = 4;
-    const int num_kv_heads = 2;
-    const int head_dim = 32;
-    const int half_d = head_dim / 2;
-    const int num_tokens = 5;
-    const int start_pos = 6;
-    const int max_seq_len = 32;
-    const int block_size = 8;
-    const int pool_blocks = 8;
-    const int q_cols = num_q_heads * head_dim;
-    const int kv_cols = num_kv_heads * head_dim;
-    const int q_n = num_tokens * q_cols;
-    const int kv_n = num_tokens * kv_cols;
-    const int pool_n = pool_blocks * block_size * kv_cols;
+    const int              num_q_heads = 4;
+    const int              num_kv_heads = 2;
+    const int              head_dim = 32;
+    const int              half_d = head_dim / 2;
+    const int              num_tokens = 5;
+    const int              start_pos = 6;
+    const int              max_seq_len = 32;
+    const int              block_size = 8;
+    const int              pool_blocks = 8;
+    const int              q_cols = num_q_heads * head_dim;
+    const int              kv_cols = num_kv_heads * head_dim;
+    const int              q_n = num_tokens * q_cols;
+    const int              kv_n = num_tokens * kv_cols;
+    const int              pool_n = pool_blocks * block_size * kv_cols;
     const std::vector<int> block_table = {3, 7};
 
     std::vector<float> cos_cache(static_cast<size_t>(max_seq_len) * half_d);
@@ -1928,12 +1928,13 @@ TEST(QkvEpilogueTest, ScalarMatchesBiasRopeScatterChainBitwise) {
     const auto k_bias = randomFp16(kv_cols, 113);
     const auto v_bias = randomFp16(kv_cols, 127);
 
-    DeviceBuffer<half> d_q_ref(q_n), d_k_ref(kv_n), d_v_ref(kv_n);
-    DeviceBuffer<half> d_q_fused(q_n), d_k_fused(kv_n), d_v_fused(kv_n);
-    DeviceBuffer<half> d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
+    DeviceBuffer<half>  d_q_ref(q_n), d_k_ref(kv_n), d_v_ref(kv_n);
+    DeviceBuffer<half>  d_q_fused(q_n), d_k_fused(kv_n), d_v_fused(kv_n);
+    DeviceBuffer<half>  d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
     DeviceBuffer<float> d_cos(cos_cache.size()), d_sin(sin_cache.size());
-    DeviceBuffer<int> d_rope_pos(1), d_scatter_pos(1), d_table(block_table.size());
-    DeviceBuffer<half> ref_pool_k(pool_n), ref_pool_v(pool_n), fused_pool_k(pool_n), fused_pool_v(pool_n);
+    DeviceBuffer<int>   d_rope_pos(1), d_scatter_pos(1), d_table(block_table.size());
+    DeviceBuffer<half>  ref_pool_k(pool_n), ref_pool_v(pool_n), fused_pool_k(pool_n),
+        fused_pool_v(pool_n);
 
     d_q_ref.copyFromHost(q0.data(), q0.size());
     d_k_ref.copyFromHost(k0.data(), k0.size());
@@ -1961,11 +1962,11 @@ TEST(QkvEpilogueTest, ScalarMatchesBiasRopeScatterChainBitwise) {
                                          ref_pool_v.data(), d_table.data(), num_tokens,
                                          d_scatter_pos.data(), block_size, kv_cols, pool_blocks);
 
-    kernels::qkv_bias_rope_scatter(d_q_fused.data(), d_q_bias.data(), d_k_fused.data(),
-                                   d_k_bias.data(), d_v_fused.data(), d_v_bias.data(), d_cos.data(),
-                                   d_sin.data(), num_tokens, d_rope_pos.data(), d_scatter_pos.data(),
-                                   fused_pool_k.data(), fused_pool_v.data(), d_table.data(),
-                                   num_q_heads, num_kv_heads, head_dim, block_size, pool_blocks);
+    kernels::qkv_bias_rope_scatter(
+        d_q_fused.data(), d_q_bias.data(), d_k_fused.data(), d_k_bias.data(), d_v_fused.data(),
+        d_v_bias.data(), d_cos.data(), d_sin.data(), num_tokens, d_rope_pos.data(),
+        d_scatter_pos.data(), fused_pool_k.data(), fused_pool_v.data(), d_table.data(), num_q_heads,
+        num_kv_heads, head_dim, block_size, pool_blocks);
     cudaDeviceSynchronize();
     ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 
@@ -1987,20 +1988,20 @@ TEST(QkvEpilogueTest, BatchMatchesBiasRopeScatterChainBitwise) {
     if (!hasCudaDevice()) GTEST_SKIP() << "No CUDA device available";
     cudaSetDevice(0);
 
-    const int batch = 4;
-    const int num_q_heads = 4;
-    const int num_kv_heads = 2;
-    const int head_dim = 32;
-    const int half_d = head_dim / 2;
-    const int max_seq_len = 40;
-    const int block_size = 8;
-    const int table_stride = 4;
-    const int pool_blocks = 8;
-    const int q_cols = num_q_heads * head_dim;
-    const int kv_cols = num_kv_heads * head_dim;
-    const int q_n = batch * q_cols;
-    const int kv_n = batch * kv_cols;
-    const int pool_n = pool_blocks * block_size * kv_cols;
+    const int              batch = 4;
+    const int              num_q_heads = 4;
+    const int              num_kv_heads = 2;
+    const int              head_dim = 32;
+    const int              half_d = head_dim / 2;
+    const int              max_seq_len = 40;
+    const int              block_size = 8;
+    const int              table_stride = 4;
+    const int              pool_blocks = 8;
+    const int              q_cols = num_q_heads * head_dim;
+    const int              kv_cols = num_kv_heads * head_dim;
+    const int              q_n = batch * q_cols;
+    const int              kv_n = batch * kv_cols;
+    const int              pool_n = pool_blocks * block_size * kv_cols;
     const std::vector<int> positions = {0, 1, 15, 17};
 
     std::vector<int> tables(static_cast<size_t>(batch) * table_stride, 0);
@@ -2027,12 +2028,13 @@ TEST(QkvEpilogueTest, BatchMatchesBiasRopeScatterChainBitwise) {
     const auto k_bias = randomFp16(kv_cols, 151);
     const auto v_bias = randomFp16(kv_cols, 157);
 
-    DeviceBuffer<half> d_q_ref(q_n), d_k_ref(kv_n), d_v_ref(kv_n);
-    DeviceBuffer<half> d_q_fused(q_n), d_k_fused(kv_n), d_v_fused(kv_n);
-    DeviceBuffer<half> d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
+    DeviceBuffer<half>  d_q_ref(q_n), d_k_ref(kv_n), d_v_ref(kv_n);
+    DeviceBuffer<half>  d_q_fused(q_n), d_k_fused(kv_n), d_v_fused(kv_n);
+    DeviceBuffer<half>  d_q_bias(q_cols), d_k_bias(kv_cols), d_v_bias(kv_cols);
     DeviceBuffer<float> d_cos(cos_cache.size()), d_sin(sin_cache.size());
-    DeviceBuffer<int> d_positions(positions.size()), d_tables(tables.size());
-    DeviceBuffer<half> ref_pool_k(pool_n), ref_pool_v(pool_n), fused_pool_k(pool_n), fused_pool_v(pool_n);
+    DeviceBuffer<int>   d_positions(positions.size()), d_tables(tables.size());
+    DeviceBuffer<half>  ref_pool_k(pool_n), ref_pool_v(pool_n), fused_pool_k(pool_n),
+        fused_pool_v(pool_n);
 
     d_q_ref.copyFromHost(q0.data(), q0.size());
     d_k_ref.copyFromHost(k0.data(), k0.size());
@@ -2056,17 +2058,15 @@ TEST(QkvEpilogueTest, BatchMatchesBiasRopeScatterChainBitwise) {
     kernels::apply_rope_inplace_per_token_positions(d_q_ref.data(), d_k_ref.data(), d_cos.data(),
                                                     d_sin.data(), batch, d_positions.data(),
                                                     num_q_heads, num_kv_heads, head_dim);
-    kernels::paged_scatter_blocks_kv_batch_dev(d_k_ref.data(), ref_pool_k.data(), d_v_ref.data(),
-                                               ref_pool_v.data(), d_tables.data(), batch,
-                                               table_stride, d_positions.data(), block_size,
-                                               kv_cols, pool_blocks);
+    kernels::paged_scatter_blocks_kv_batch_dev(
+        d_k_ref.data(), ref_pool_k.data(), d_v_ref.data(), ref_pool_v.data(), d_tables.data(),
+        batch, table_stride, d_positions.data(), block_size, kv_cols, pool_blocks);
 
-    kernels::qkv_bias_rope_scatter_batch(d_q_fused.data(), d_q_bias.data(), d_k_fused.data(),
-                                         d_k_bias.data(), d_v_fused.data(), d_v_bias.data(),
-                                         d_cos.data(), d_sin.data(), batch, d_positions.data(),
-                                         fused_pool_k.data(), fused_pool_v.data(), d_tables.data(),
-                                         table_stride, num_q_heads, num_kv_heads, head_dim,
-                                         block_size, pool_blocks);
+    kernels::qkv_bias_rope_scatter_batch(
+        d_q_fused.data(), d_q_bias.data(), d_k_fused.data(), d_k_bias.data(), d_v_fused.data(),
+        d_v_bias.data(), d_cos.data(), d_sin.data(), batch, d_positions.data(), fused_pool_k.data(),
+        fused_pool_v.data(), d_tables.data(), table_stride, num_q_heads, num_kv_heads, head_dim,
+        block_size, pool_blocks);
     cudaDeviceSynchronize();
     ASSERT_EQ(cudaGetLastError(), cudaSuccess);
 

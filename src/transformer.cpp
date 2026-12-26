@@ -1034,8 +1034,8 @@ Result<void> TransformerLayer::attentionPaged(const half *x, half *output,
                                        kv.block_size, kv.max_num_blocks, stream);
     } else {
         // Qwen2 系 attention bias（RoPE 之前加）
-        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens,
-                     num_heads * head_dim, kv_dim, stream);
+        addQKVBiases(weights_, ws_->q_buf, ws_->k_buf, ws_->v_buf, num_tokens, num_heads * head_dim,
+                     kv_dim, stream);
 
         // RoPE（起始位置由 device int 提供；decode 为绝对位置，prefill 为 0）
         kernels::apply_rope_inplace(ws_->q_buf, ws_->k_buf, rope_cos, rope_sin, num_tokens,
@@ -1169,10 +1169,9 @@ void TransformerLayer::feedForwardResidual(const half *x, half *hidden_states, i
             return;
         }
     } else if (laneinput_candidate) {
-        const bool perm_input_ready =
-            gate_perm_ready ||
-            kernels::w8a16_pack_input_lane_permuted(ws_->ffn_gate, ws_->ffn_gate_perm, num_tokens,
-                                                    intermediate_dim, stream);
+        const bool perm_input_ready = gate_perm_ready || kernels::w8a16_pack_input_lane_permuted(
+                                                             ws_->ffn_gate, ws_->ffn_gate_perm,
+                                                             num_tokens, intermediate_dim, stream);
         if (perm_input_ready &&
             kernels::w8a16_matmul_laneinput_permuted_residual(
                 ws_->ffn_gate_perm, weights_.w2.data, weights_.w2.scales, weights_.w2.data_t,
@@ -1232,10 +1231,9 @@ bool TransformerLayer::feedForwardPreDown(const half *x, int num_tokens, cudaStr
                                        stream);
 
         // Up projection: [num_tokens, hidden_dim] @ [hidden_dim, intermediate_dim]
-        kernels::w8a16_matmul_permuted(x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t,
-                                       weights_.w3.scales_t, ws_->ffn_up, num_tokens,
-                                       intermediate_dim, hidden_dim, weights_.w3.group_size,
-                                       stream);
+        kernels::w8a16_matmul_permuted(
+            x, weights_.w3.data, weights_.w3.scales, weights_.w3.data_t, weights_.w3.scales_t,
+            ws_->ffn_up, num_tokens, intermediate_dim, hidden_dim, weights_.w3.group_size, stream);
     }
 
     // SiLU activation and element-wise multiply

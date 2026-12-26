@@ -641,19 +641,17 @@ __global__ void attention_splitkv_combine_kernel(const float *__restrict__ parti
     const int    nthreads = blockDim.x;
     const int    stride = 2 + head_dim;
     const float *base = partial + static_cast<size_t>(q_head) * num_splits * stride;
-    half       *o = output + static_cast<size_t>(q_head) * head_dim;
+    half        *o = output + static_cast<size_t>(q_head) * head_dim;
     splitkv_combine_output(base, o, head_dim, num_splits, tid, nthreads);
 }
 
 // 连续 KV 的分段 partial：一个 block 负责 (q_head, split) 的一个逻辑区间。
 template <bool kFusedCombine>
-__global__ void
-attention_decode_splitkv_kernel(const half *__restrict__ query, const half *__restrict__ k_cache,
-                                const half *__restrict__ v_cache, half *__restrict__ output,
-                                float scale, int num_q_heads, int num_kv_heads,
-                                const int *__restrict__ device_visible_len, int head_dim,
-                                float *__restrict__ partial, int                num_splits,
-                                unsigned int *__restrict__ combine_counters) {
+__global__ void attention_decode_splitkv_kernel(
+    const half *__restrict__ query, const half *__restrict__ k_cache,
+    const half *__restrict__ v_cache, half *__restrict__ output, float scale, int num_q_heads,
+    int num_kv_heads, const int *__restrict__ device_visible_len, int head_dim,
+    float *__restrict__ partial, int num_splits, unsigned int *__restrict__ combine_counters) {
     const int visible_len = *device_visible_len;
     const int q_head = blockIdx.x;
     const int split = blockIdx.y;
@@ -1039,8 +1037,7 @@ void attention_decode_paged_splitkv_fused(
     const half *query, const half *k_pool_layer, const half *v_pool_layer, const int *block_table,
     half *output, float scale, int num_q_heads, int num_kv_heads, int head_dim,
     const int *device_visible_tokens, int block_size, int max_num_blocks, int table_len,
-    float *partial_workspace, unsigned int *combine_counters, int num_splits,
-    cudaStream_t stream) {
+    float *partial_workspace, unsigned int *combine_counters, int num_splits, cudaStream_t stream) {
     if (query == nullptr || k_pool_layer == nullptr || v_pool_layer == nullptr ||
         block_table == nullptr || output == nullptr || device_visible_tokens == nullptr) {
         return;

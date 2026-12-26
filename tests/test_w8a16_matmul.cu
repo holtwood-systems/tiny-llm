@@ -1966,9 +1966,9 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
         input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(), N, 1,
         96, group_size));
-    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(
-        input.data(), nullptr, scales.data(), weight.data(), scales.data(), out.data(), N, 1, K,
-        group_size));
+    EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted(input.data(), nullptr, scales.data(),
+                                                            weight.data(), scales.data(),
+                                                            out.data(), N, 1, K, group_size));
 
     DeviceBuffer<half> out_perm(3 * N);
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
@@ -1982,9 +1982,8 @@ TEST_F(W8A16MatMulTest, GateUpSiluEpilogueRejectsNonConforming) {
         input.data(), weight.data(), scales.data(), weight.data(), scales.data(), out.data(),
         out_perm.data(), N, 3, K, group_size));
 
-    constexpr int        N128 = 128;
-    DeviceBuffer<half>   scales128(N128 * (K / group_size)), out128(3 * N128),
-        out_perm128(3 * N128);
+    constexpr int      N128 = 128;
+    DeviceBuffer<half> scales128(N128 * (K / group_size)), out128(3 * N128), out_perm128(3 * N128);
     DeviceBuffer<int8_t> weight128(N128 * K);
     EXPECT_FALSE(w8a16_matmul2_silu_mul_same_input_permuted_dualwrite(
         input.data(), weight128.data(), scales128.data(), weight128.data(), scales128.data(),

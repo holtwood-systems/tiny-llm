@@ -216,15 +216,15 @@ class SplitKvFixture {
     }
 
     // 供 CUDA Graph 测试直接拿 device 指针。
-    half  *kPoolData() { return d_k_pool_.data(); }
-    half  *vPoolData() { return d_v_pool_.data(); }
-    int   *tableData() { return d_table_.data(); }
-    float *partialData() { return d_partial_.data(); }
+    half         *kPoolData() { return d_k_pool_.data(); }
+    half         *vPoolData() { return d_v_pool_.data(); }
+    int          *tableData() { return d_table_.data(); }
+    float        *partialData() { return d_partial_.data(); }
     unsigned int *countersData() { return d_counters_.data(); }
-    int   *lenData() { return d_len_.data(); }
-    int    tableLen() const { return table_len_; }
-    float  scale() const { return 1.0f / std::sqrt(static_cast<float>(g_.head_dim)); }
-    size_t qElems() const {
+    int          *lenData() { return d_len_.data(); }
+    int           tableLen() const { return table_len_; }
+    float         scale() const { return 1.0f / std::sqrt(static_cast<float>(g_.head_dim)); }
+    size_t        qElems() const {
         return static_cast<size_t>(g_.num_q_heads) * static_cast<size_t>(g_.head_dim);
     }
     void setLen(int visible, cudaStream_t stream = 0) { d_len_.copyFromHost(&visible, 1, stream); }
@@ -238,16 +238,16 @@ class SplitKvFixture {
         return out;
     }
 
-    PagedGeometry       g_;
-    int                 table_len_;
-    DeviceBuffer<half>  d_k_pool_;
-    DeviceBuffer<half>  d_v_pool_;
-    DeviceBuffer<half>  d_k_scratch_;
-    DeviceBuffer<half>  d_v_scratch_;
+    PagedGeometry              g_;
+    int                        table_len_;
+    DeviceBuffer<half>         d_k_pool_;
+    DeviceBuffer<half>         d_v_pool_;
+    DeviceBuffer<half>         d_k_scratch_;
+    DeviceBuffer<half>         d_v_scratch_;
     DeviceBuffer<float>        d_partial_;
     DeviceBuffer<unsigned int> d_counters_;
     DeviceBuffer<int>          d_table_;
-    DeviceBuffer<int>   d_len_;
+    DeviceBuffer<int>          d_len_;
 };
 
 // 构造 fixture 并写入逻辑 K/V（按块表 scatter 进 pool）。
@@ -578,11 +578,11 @@ TEST_F(SplitKvTest, GraphReplayWithGrowingVisibleMatchesEager) {
     // 捕获：注意 num_splits 是 host 常量、grid 固定；可见长度走 device int。
     const int num_splits = 4;
     ASSERT_EQ(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal), cudaSuccess);
-    attention_decode_paged_splitkv_fused(
-        d_q.data(), b.fx->kPoolData(), b.fx->vPoolData(), b.fx->tableData(), d_out_graph.data(),
-        b.fx->scale(), g.num_q_heads, g.num_kv_heads, g.head_dim, b.fx->lenData(), g.block_size,
-        g.max_num_blocks, b.fx->tableLen(), b.fx->partialData(), b.fx->countersData(), num_splits,
-        s);
+    attention_decode_paged_splitkv_fused(d_q.data(), b.fx->kPoolData(), b.fx->vPoolData(),
+                                         b.fx->tableData(), d_out_graph.data(), b.fx->scale(),
+                                         g.num_q_heads, g.num_kv_heads, g.head_dim, b.fx->lenData(),
+                                         g.block_size, g.max_num_blocks, b.fx->tableLen(),
+                                         b.fx->partialData(), b.fx->countersData(), num_splits, s);
     cudaGraph_t graph = nullptr;
     ASSERT_EQ(cudaStreamEndCapture(s, &graph), cudaSuccess);
     ASSERT_NE(graph, nullptr);
