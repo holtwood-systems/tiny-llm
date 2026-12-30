@@ -84,9 +84,8 @@ endif()
 # ── 主库 ─────────────────────────────────────────────────────────
 # CONFIGURE_DEPENDS：构建时重新 glob，新增源文件无需手动重跑 cmake。
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/*.cpp" "kernels/*.cu")
-# Exclude main.cpp / benchmark.cpp from library (they are standalone executables)
-list(FILTER SOURCES EXCLUDE REGEX "src/main\\.cpp$")
-list(FILTER SOURCES EXCLUDE REGEX "src/benchmark\\.cpp$")
+# Standalone executables provide their own main. Library consumers supply theirs.
+list(FILTER SOURCES EXCLUDE REGEX "src/(main|benchmark|kernel_bench)\\.cpp$")
 
 add_library(tiny_llm STATIC ${SOURCES})
 add_library(tiny_llm::tiny_llm ALIAS tiny_llm)

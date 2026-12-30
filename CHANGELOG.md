@@ -126,6 +126,17 @@ All notable tracked releases of Tiny-LLM are recorded here.
 
 ### Fixed
 
+- 2026-12-30 修复同一 FFI 句柄从小批次切到大批次后重放旧图时使用过期输出
+  地址的问题。扩容前销毁全部批量图，后续按需重新捕获。标量图不受影响。
+- 2026-12-30 静态库排除 `kernel_bench.cpp` 的 `main`，修复独立链接时
+  GoogleTest 入口被基准程序抢先解析的问题。保留独立的 kernel 基准目标。
+- 2026-12-30 批量 decode 工作区分配失败时释放已分配成员，调用级异常在
+  `tinyllm_step` 内返回 `TLLM_ERR`。混批时清零失败行，避免末端投影读取
+  未写入的状态。`TLLM_FFI_DEBUG=1` 可观察批量图重放的提交记录。
+- 2026-12-30 将输入切片的两个主机测试独立到 `tests/test_ffi_step_input.cpp`，
+  可用 C++17 和 GoogleTest 单独运行，完整 CMake 测试集继续收集。
+- 2026-12-30 修复 GPU 门禁对零用例和禁用项的误判，要求有明确的正数测试总量。
+  重跑保留此前日志，支持通过 `GPU_GATE_LOG_DIR` 指定目录。新增 CPU 脚本回归。
 - 2026-12-01：修复 CI/Pages 遗留红灯：CI clang-format 门禁不再扫描 `docs/performance/results/data/**` 冻结证据附件；维护面源码按 clang-format 18.1.8 重排并恢复格式合规。docs 中指向 `.cu` 证据源码的相对链接改为 GitHub blob 外链，保留 VitePress dead-link 检查。Pages workflow 进一步拆成 build/deploy 两个 job 并使用 `npm ci`，修复 artifact 上传成功后 deploy 立即查询不到元数据的竞态。验证：本地非 docs 维护面 clang-format dry-run 0 违规，`docs/npm run build` 成功；4078600 的 CI/Pages 已全绿。
 - 2026-11-29：修复 scalar FFI decode CUDA Graph 在块表增长后漏读 KV：
   decode 视图的 `visible_blocks` 改为固定池上界 `max_num_blocks`；该值只是

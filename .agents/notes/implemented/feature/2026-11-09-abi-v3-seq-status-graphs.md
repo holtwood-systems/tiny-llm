@@ -19,13 +19,8 @@ decode `seq_len != 1`、kernel 异常）都让整个调用返回 `TLLM_ERR`，�
 
 ## Decision
 
-`tinyllm_step` 升级 ABI v3：
-
-```c
-int tinyllm_step(TinyLlmHandle h, const int *seq_ids, const int *tokens,
-                 const int *seq_lens, const int *positions,
-                 int num_sequences, int *output_tokens, int *seq_status);
-```
+`tinyllm_step` 的 ABI v3 参数、切片布局及返回码见
+[公共 C 头文件](../../../../include/tiny_llm/ffi.h)。
 
 - 新增必填出参 `seq_status[num_sequences]`：每序列写 `TLLM_SEQ_OK`（0）
   或 `TLLM_SEQ_ERR`（负）。`TLLM_OK` 只表示"调用本身执行完"，逐序列
@@ -38,8 +33,20 @@ int tinyllm_step(TinyLlmHandle h, const int *seq_ids, const int *tokens,
 - decode `seq_len != 1` 不再是调用级拒绝：该序列记 `TLLM_SEQ_ERR`、
   不消耗 token 切片、不推进 KV/position，其余序列正常执行（原校验的
   "防 `toks[0]` 误用"意图由跳过切片实现）。
-- 失败序列不推进 `SeqState`：KV 槽位与 position 保持失败前状态，重试
-  语义安全。
+- 输入预校验拒绝的行不推进 `SeqState`。层内失败时可能已经写入部分 KV，
+  不能据此推断已回滚所有写入。
+- 批量工作区按需整体构造。第一次分配的六个缓冲区必须全部就绪才允许使用，
+  中途失败由成员析构释放，后续调用可以重新分配。过去仅检查首个缓冲区，
+  使后五处分配失败后再次调用会使用未初始化的成员。
+- `tinyllm_step` 在 C 接口内把未归属到单行的异常转换为 `TLLM_ERR`。
+  调用级失败时所有输出均不可用。只针对首次分配失败验证了重试，不能假定
+  异步设备错误或后处理失败后也能安全重放整步。
+- 同一批次既有成功行又有失败行时，公共后处理仍会读全部行。先在同一条流上
+  清零失败行的 hidden，避免读取未初始化的数据或上一步结果。失败行的
+  `next_tokens` 仍不可用。全成功时没有额外设备操作，全部失败时跳过后处理。
+
+序列失败与输入布局分开处理。长度合法但未分配的行仍占据输入切片，
+见[混批输入分片](../bug-fix/2026-12-29-ffi-row-slices.md)。
 
 策略 1（分页）decode 路径接入 CUDA Graph 重放：
 
@@ -56,6 +63,8 @@ v3 签名；`cross-repo-contracts.md` §10.1 记录双仓契约。
 
 ## Alternatives considered
 
+- 以最后一次分配成功作为就绪信号可以防止使用半成品，但保留了之前已分配的
+  显存，重试时可能再次占用同等空间。整体构造使失败当场释放已有成员。
 - **保留 v2 严格 positions 校验，只加 seq_status。** 校验失败仍要
   `TLLM_ERR` 整批拒绝，与逐序列归因模型冲突；要么把校验降级为逐序列
   失败——但后端根本不读 positions，为不消费的参数维持一套校验只会
@@ -77,8 +86,8 @@ Benefits:
 - 单序列故障可隔离：健康序列继续推进，上层能把缺失输出归因到具体
   `seq_id`。
 - 分页 decode 每步省一组 kernel launch 开销；batch 形状不变时零重建成本。
-- 失败语义统一：调用级错误（参数）与序列级错误（执行）不再混用
-  `TLLM_ERR`。
+- 调用级错误包括参数违约、共享缓冲区分配失败与公共后处理失败。
+  可归属到具体序列的错误使用逐行状态。
 
 Costs and limits:
 
@@ -91,6 +100,14 @@ Costs and limits:
   （如变长 split-KV），该路径需重录或回退。
 
 ## Verification
+
+2026-12-30 在主机模拟分配器上，先 prefill 两行，再分别令首次批量 decode
+的第 1 至 6 次 `cudaMalloc` 返回分配失败。修复前六处均有 C++ 异常越过
+接口，五处无法正常重试。修复后六处均返回 -1，两行位置不变，移除故障后
+在原句柄上各成功推进一步，句柄释放后模拟分配数归零。对新分配行填入
+非有限标记，检查 48 组混批的末端投影输入，读取未写入行从 7 次降到 0。
+模拟保留了实际 FFI 主机代码，未运行 GPU kernel。设备验证沿用
+[混批扩容测试](../bug-fix/2026-11-29-ffi-graph-stale-dispatch.md)。
 
 - `FfiPagedDispatchTest` 8/8：`PartialBatchFailureDoesNotCascade` 验证
   逐序列隔离；env 注入失败验证 `seq_status` 归因；

@@ -24,11 +24,11 @@ env:
 
 jobs:
   evidence-summary:
-    name: Recompute archived DPA evidence (CPU)
+    name: Check DPA evidence and GPU gate verdicts (CPU)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m unittest discover -s tests -p test_dpa_summary.py -v
+      - run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
   format:
     name: Format

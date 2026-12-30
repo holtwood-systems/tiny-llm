@@ -24,7 +24,9 @@ device 数据。补了两个缺口后 `runFfiPagedDecodeBatchDevice` 整体可�
    （每行 nb 校验仍由 `tinyllm_step` 预扫描承担）。
 2. 末层 hidden 映回原槽原按 `rows[r].s` 做 host 偏移 memcpy（槽位
    映射会被固化）。新增 `copy_rows_indexed` kernel（elementwise.cu）
-   经 `d_batch_slots` device int[8] 索引映回，槽表随 metadata H2D。
+   经 `FfiBatchDecodeBuffers::slots` device int[8] 索引映回，槽表随 metadata H2D。
+   目标地址在缓冲区扩容时会变化，按[图失效规则](../bug-fix/2026-11-29-ffi-graph-stale-dispatch.md)
+   销毁共享旧地址的全部批量图。
 
 捕获策略与 scalar 镜像：某 B 的首次批量步先 eager 执行本步、同步后
 捕获（capture 不执行 kernel）并实例化；之后命中即 `cudaGraphLaunch`；

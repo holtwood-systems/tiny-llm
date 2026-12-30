@@ -21,12 +21,13 @@
 // 数据布局约定：
 //   - seq_ids 显式给出每序列 id；input_tokens 是扁平化数组（seq_lens 描述
 //     每序列切分，与 seq_ids 对齐）。decode 的 seq_len 必须为 1，否则
-//     该序列按逐序列失败处理（seq_status），不算调用级违约。
+//     该序列按逐序列失败处理（seq_status），不算调用级违约。非正长度
+//     或 decode 长度非法的行不占 token，其余行即使 id 未分配也占用切片。
 //   - positions 是签名保留的惰性参数：当前实现不读取、不校验，序列位置
 //     由后端 SeqState 内部跟踪（见下方"已声明但未生效的参数"）。调用方
 //     仍按现有布局传入真实值，但传入值不影响执行。
 //   - block_tables 是扁平化数组；num_blocks[i] = 第 i 个序列的 block_tables
-//     长度，扁平化 block_tables 的总长为 sum(num_blocks)
+//     长度，扁平化 block_tables 的总长为 sum(num_blocks)，包括失败行。
 //   - logprobs_k == 0 不输出；否则 logprobs 至少容纳
 //     num_sequences * logprobs_k * 2 个 float，按 (token_id, logprob) 交错；
 //     token_id 也以 float 表示。logprobs_k 必须位于 [0, vocab_size]，

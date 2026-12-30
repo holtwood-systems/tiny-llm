@@ -2,9 +2,8 @@
 //
 // 策略 2（连续 KV）：block_tables 忽略；序列位置由引擎内部跟踪
 // （KV 写入位置以 slot.current_len 为准，与调用方传入 position 解耦）。
-// 逐序列执行（step 的第 s 项对应 seq_id = s），多序列语义正确。
-// 正常 greedy 请求把末端 RMSNorm / LM head / argmax 组成 device batch，并在 step
-// 末尾一次性回传；Transformer layer 的计算融合仍是后续里程碑。
+// 第 s 行对应 seq_ids[s]。策略 1 可将 2、4、8 个合法 decode 行合并前向。
+// 正常 greedy 请求在设备端批量执行末端 RMSNorm / LM head / argmax 并一次回传。
 //
 // ABI v3：tinyllm_step 带 `seq_status` 出参做逐序列归因——单序列失败
 // 标记 seq_status[s]=TLLM_SEQ_ERR 并继续处理其余序列，不再整批失败。
@@ -16,6 +15,7 @@
 
 #include "tiny_llm/ffi.h"
 #include "elementwise.cuh"
+#include "ffi_step_input.h"
 #include "rmsnorm.cuh"
 #include "rope.cuh"
 #include "sampling.cuh"
@@ -34,6 +34,7 @@
 #include <cstring>
 #include <cuda_fp16.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -65,6 +66,20 @@ GraphDispatchEnv currentGraphDispatchEnv() {
 bool sameGraphDispatchEnv(const GraphDispatchEnv &a, const GraphDispatchEnv &b) {
     return a.paged_attention == b.paged_attention && a.attn_splitkv == b.attn_splitkv;
 }
+
+constexpr int kFfiBatchDecodeMax = 8;
+
+struct FfiBatchDecodeBuffers {
+    tiny_llm::DeviceBuffer<int>  token_in{kFfiBatchDecodeMax};
+    tiny_llm::DeviceBuffer<int>  rope_pos{kFfiBatchDecodeMax};
+    tiny_llm::DeviceBuffer<int>  decode_len{kFfiBatchDecodeMax};
+    tiny_llm::DeviceBuffer<int>  slots{kFfiBatchDecodeMax};
+    tiny_llm::DeviceBuffer<int>  block_tables;
+    tiny_llm::DeviceBuffer<half> work;
+
+    FfiBatchDecodeBuffers(size_t block_stride, size_t hidden)
+        : block_tables(kFfiBatchDecodeMax * block_stride), work(kFfiBatchDecodeMax * hidden) {}
+};
 
 struct TinyLlmHandleImpl {
     tiny_llm::ModelConfig                                    config;
@@ -147,15 +162,10 @@ struct TinyLlmHandleImpl {
     // ── DEV-12/14 decode 行批量前向（TLLM_BATCH_DECODE 默认启用，=0 回滚）──
     // 行数集合为 kernel 模板实例 {2,4,8}；B=2 的进入条件由 DEV-14 批量
     // graph 保证（批量 graph 一次重放 < 两次 scalar graph 重放）。
-    tiny_llm::DeviceBuffer<int>  d_batch_token_in;     // [8]
-    tiny_llm::DeviceBuffer<int>  d_batch_rope_pos;     // [8]
-    tiny_llm::DeviceBuffer<int>  d_batch_decode_len;   // [8]
-    tiny_llm::DeviceBuffer<int>  d_batch_block_tables; // [8 * max_num_blocks]
-    tiny_llm::DeviceBuffer<half> d_batch_work;         // [8 * hidden]
-    tiny_llm::DeviceBuffer<int>  d_batch_slots;        // [8] 行→原槽映射
+    std::optional<FfiBatchDecodeBuffers> batch_decode;
 
     // ── DEV-14 批量 decode graph 分桶（每 B 一张；graphs 关闭时保持 eager）──
-    // 与 scalar graph 同一设计：固化地址均为 handle 级固定缓冲（d_batch_*），
+    // 图内缓冲的地址需保持不变。输出 d_batch_hidden 扩容前销毁所有批量图。
     // 行差异（token/位置/可见长度/块表内容/槽位映射）全部经 device 数据表达，
     // 一张 B 图服务任意行集。B 索引直达数组；捕获失败的 B 标记后保持 eager。
     bool             ffi_batch_graph_captured[9] = {};
@@ -240,10 +250,8 @@ struct FfiBatchDecodeRow {
     int        token;
 };
 
-constexpr int kFfiBatchDecodeMax = 8;
-
 // 批量 decode 的可捕获 device 路径：B 行 embed → 逐层 forwardPagedBatch →
-// 末层 hidden 经 d_batch_slots 索引映回原槽。块表/metadata H2D 上传与
+// 末层 hidden 经 slots 索引映回原槽。块表/metadata H2D 上传与
 // sequences[].position 记账在 capture 之外由调用方驱动（与 scalar 同构）。
 tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(TinyLlmHandleImpl                    *h,
                                                     const std::vector<FfiBatchDecodeRow> &rows) {
@@ -251,8 +259,9 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(TinyLlmHandleImpl           
     const int    hidden = h->config.hidden_dim;
     const size_t bt_stride = static_cast<size_t>(h->max_num_blocks);
 
-    tiny_llm::kernels::gather_embeddings(h->d_batch_token_in.data(), h->weights.token_embedding,
-                                         h->d_batch_work.data(), B, hidden, h->config.vocab_size,
+    auto &batch = *h->batch_decode;
+    tiny_llm::kernels::gather_embeddings(batch.token_in.data(), h->weights.token_embedding,
+                                         batch.work.data(), B, hidden, h->config.vocab_size,
                                          h->stream);
 
     std::vector<tiny_llm::PagedKVCacheView> views(static_cast<size_t>(B));
@@ -260,7 +269,7 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(TinyLlmHandleImpl           
         auto &v = views[static_cast<size_t>(r)];
         v.k_pool = h->paged_k_pool;
         v.v_pool = h->paged_v_pool;
-        v.block_table = h->d_batch_block_tables.data() + r * bt_stride;
+        v.block_table = batch.block_tables.data() + r * bt_stride;
         v.k_scratch = h->paged_k_scratch;
         v.v_scratch = h->paged_v_scratch;
         // graph 安全（DEV-14）：visible_blocks 固化进 attention kernel 的
@@ -272,22 +281,21 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchDevice(TinyLlmHandleImpl           
         v.max_num_blocks = h->max_num_blocks;
         v.max_visible_tokens = h->max_visible_tokens;
         v.position = rows[r].pos; // host 校验用（capture 时值仅作健全性检查）
-        v.decode_len = h->d_batch_decode_len.data() + r;
-        v.position_dev = nullptr; // scatter 位置走 d_batch_rope_pos（forwardPagedBatch 参数）
+        v.decode_len = batch.decode_len.data() + r;
+        v.position_dev = nullptr; // scatter 位置走 batch.rope_pos（forwardPagedBatch 参数）
     }
 
     for (auto &layer : h->layers) {
-        auto r = layer->forwardPagedBatch(h->d_batch_work.data(), views.data(), B,
-                                          h->d_batch_rope_pos.data(), h->rope_cos, h->rope_sin,
-                                          h->stream);
+        auto r = layer->forwardPagedBatch(batch.work.data(), views.data(), B, batch.rope_pos.data(),
+                                          h->rope_cos, h->rope_sin, h->stream);
         if (r.isErr()) {
             return r;
         }
     }
     // 末层 hidden 经 device 槽位表映回原槽（graph 重放：槽位映射随 metadata
     // H2D 更新，kernel 从 device 读取，不被固化）。
-    tiny_llm::kernels::copy_rows_indexed(h->d_batch_hidden.data(), h->d_batch_work.data(),
-                                         h->d_batch_slots.data(), B, hidden, h->stream);
+    tiny_llm::kernels::copy_rows_indexed(h->d_batch_hidden.data(), batch.work.data(),
+                                         batch.slots.data(), B, hidden, h->stream);
     return tiny_llm::Result<void>::ok();
 }
 
@@ -354,8 +362,8 @@ tiny_llm::Result<void> runFfiPagedDecodeGraphed(TinyLlmHandleImpl               
                 h->ffi_decode_graph = nullptr;
             }
         }
-    } catch (const tiny_llm::CudaException &) {
-        // capture 期间的 CUDA 异常必须结束 capture，否则 stream 停在 capture 态。
+    } catch (const std::exception &) {
+        // capture 期间的异常必须结束 capture，否则 stream 停在 capture 态。
         cudaStreamEndCapture(h->stream, &h->ffi_decode_graph);
         if (h->ffi_decode_graph != nullptr) {
             cudaGraphDestroy(h->ffi_decode_graph);
@@ -401,6 +409,9 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(TinyLlmHandleImpl          
     if (h->ffi_graphs_enabled && h->ffi_batch_graph_captured[B]) {
         if (sameGraphDispatchEnv(h->ffi_batch_graph_env[B], dispatch_env)) {
             CUDA_CHECK(cudaGraphLaunch(h->ffi_batch_graph_exec[B], h->stream));
+            if (std::getenv("TLLM_FFI_DEBUG")) {
+                fprintf(stderr, "  [ffi] batch decode graph B=%d replay submitted\n", B);
+            }
             return tiny_llm::Result<void>::ok();
         }
         destroyBatchFfiGraph(h, B);
@@ -427,7 +438,7 @@ tiny_llm::Result<void> runFfiPagedDecodeBatchGraphed(TinyLlmHandleImpl          
                 h->ffi_batch_graph[B] = nullptr;
             }
         }
-    } catch (const tiny_llm::CudaException &) {
+    } catch (const std::exception &) {
         cudaStreamEndCapture(h->stream, &h->ffi_batch_graph[B]);
         if (h->ffi_batch_graph[B] != nullptr) {
             cudaGraphDestroy(h->ffi_batch_graph[B]);
@@ -469,17 +480,11 @@ tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                 
                                               const std::vector<FfiBatchDecodeRow> &rows) {
     const int    B = static_cast<int>(rows.size());
     const size_t bt_stride = static_cast<size_t>(h->max_num_blocks);
-    if (h->d_batch_token_in.size() < kFfiBatchDecodeMax) {
-        const int hidden = h->config.hidden_dim;
-        h->d_batch_token_in = tiny_llm::DeviceBuffer<int>(kFfiBatchDecodeMax);
-        h->d_batch_rope_pos = tiny_llm::DeviceBuffer<int>(kFfiBatchDecodeMax);
-        h->d_batch_decode_len = tiny_llm::DeviceBuffer<int>(kFfiBatchDecodeMax);
-        h->d_batch_slots = tiny_llm::DeviceBuffer<int>(kFfiBatchDecodeMax);
-        h->d_batch_block_tables =
-            tiny_llm::DeviceBuffer<int>(static_cast<size_t>(kFfiBatchDecodeMax) * bt_stride);
-        h->d_batch_work = tiny_llm::DeviceBuffer<half>(static_cast<size_t>(kFfiBatchDecodeMax) *
-                                                       static_cast<size_t>(hidden));
+    if (!h->batch_decode) {
+        // 任一分配失败都释放已构造的成员，下次调用仍能完整初始化。
+        h->batch_decode.emplace(bt_stride, h->config.hidden_dim);
     }
+    auto &batch = *h->batch_decode;
 
     int toks[kFfiBatchDecodeMax], poss[kFfiBatchDecodeMax], lens[kFfiBatchDecodeMax],
         slots[kFfiBatchDecodeMax];
@@ -489,12 +494,12 @@ tiny_llm::Result<void> runFfiPagedDecodeBatch(TinyLlmHandleImpl                 
         lens[r] = rows[r].pos + 1;
         slots[r] = rows[r].s;
     }
-    h->d_batch_token_in.copyFromHost(toks, static_cast<size_t>(B), h->stream);
-    h->d_batch_rope_pos.copyFromHost(poss, static_cast<size_t>(B), h->stream);
-    h->d_batch_decode_len.copyFromHost(lens, static_cast<size_t>(B), h->stream);
-    h->d_batch_slots.copyFromHost(slots, static_cast<size_t>(B), h->stream);
+    batch.token_in.copyFromHost(toks, static_cast<size_t>(B), h->stream);
+    batch.rope_pos.copyFromHost(poss, static_cast<size_t>(B), h->stream);
+    batch.decode_len.copyFromHost(lens, static_cast<size_t>(B), h->stream);
+    batch.slots.copyFromHost(slots, static_cast<size_t>(B), h->stream);
     for (int r = 0; r < B; ++r) {
-        CUDA_CHECK(cudaMemcpyAsync(h->d_batch_block_tables.data() + r * bt_stride, rows[r].bt,
+        CUDA_CHECK(cudaMemcpyAsync(batch.block_tables.data() + r * bt_stride, rows[r].bt,
                                    static_cast<size_t>(rows[r].nb) * sizeof(int),
                                    cudaMemcpyHostToDevice, h->stream));
     }
@@ -803,7 +808,7 @@ int tinyllm_free_sequence(TinyLlmHandle *handle, int seq_id) {
 int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tokens,
                  const int *positions, const int *seq_lens, const int *block_tables,
                  const int *num_blocks, const unsigned char *is_prefill, int num_sequences,
-                 int *next_tokens, float *logprobs, int logprobs_k, int *seq_status) {
+                 int *next_tokens, float *logprobs, int logprobs_k, int *seq_status) try {
     // ABI v3：seq_status 为必填出参；调用级违约才返回 TLLM_ERR，
     // 逐序列结果写入 seq_status（TLLM_SEQ_OK / TLLM_SEQ_ERR）。
     if (handle == nullptr || seq_ids == nullptr || input_tokens == nullptr || seq_lens == nullptr ||
@@ -826,11 +831,13 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
 
     const bool batch_device_postprocess = logprobs_k == 0;
     if (batch_device_postprocess) {
-        try {
-            const size_t batch_size = static_cast<size_t>(num_sequences);
-            if (h->d_next_tokens.size() < batch_size) {
-                h->d_next_tokens = tiny_llm::DeviceBuffer<int>(batch_size);
-            }
+        const size_t batch_size = static_cast<size_t>(num_sequences);
+        if (h->d_next_tokens.size() < batch_size) {
+            h->d_next_tokens = tiny_llm::DeviceBuffer<int>(batch_size);
+        }
+        if (h->d_batch_hidden.size() < batch_size * h->config.hidden_dim) {
+            // copy_rows_indexed 捕获的是输出地址。混批总行数增长时，即使合法
+            // decode 行数不变，旧图也会写回即将释放的缓冲区。
             if (h->d_batch_hidden.size() < batch_size * h->config.hidden_dim) {
                 h->d_batch_hidden = tiny_llm::DeviceBuffer<half>(batch_size * h->config.hidden_dim);
             }
@@ -854,8 +861,10 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
     // DEV-13 实测：B=2 仅当以批量 graph 形式执行
     // 才优于逐序列 graph 重放（eager 批量在 c2 回退 ~11%），故 B=2 依赖
     // DEV-14 的 graph 分桶而非 eager。
-    std::vector<char> batch_handled(static_cast<size_t>(num_sequences), 0);
-    bool              batch_ok = false;
+    tiny_llm::detail::StepInputCursor inputs{input_tokens, h->paged_kv ? block_tables : nullptr,
+                                             num_blocks};
+    std::vector<char>                 batch_handled(static_cast<size_t>(num_sequences), 0);
+    bool                              batch_ok = false;
     {
         // DEV-14 起默认启用（TLLM_BATCH_DECODE=0 显式关闭）：分桶 graph 使
         // B∈{2,4,8} 在所有并发下不劣于逐序列 graph 基线（DEV-13 v3 实测
@@ -866,23 +875,10 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
             !(bd_env != nullptr && bd_env[0] == '0' && bd_env[1] == '\0');
         if (batch_decode_enabled) {
             std::vector<FfiBatchDecodeRow> rows;
-            int                            off2 = 0, toff2 = 0;
+            auto                           scan = inputs;
             for (int s = 0; s < num_sequences; ++s) {
-                const int len = seq_lens[s];
-                if (len <= 0) continue;
-                if (!is_prefill[s] && len != 1) continue;
-                const int *toks = input_tokens + off2;
-                off2 += len;
-                const int *bt = nullptr;
-                int        nb = 0;
-                if (num_blocks != nullptr && block_tables != nullptr) {
-                    nb = num_blocks[s];
-                    if (nb > 0) {
-                        bt = block_tables + toff2;
-                        toff2 += nb;
-                    }
-                }
-                if (is_prefill[s]) continue;
+                const auto [toks, bt, nb] = scan.take(s, seq_lens[s], is_prefill[s]);
+                if (toks == nullptr || is_prefill[s]) continue;
                 auto it = h->sequences.find(seq_ids[s]);
                 if (it == h->sequences.end() || !it->second.allocated) continue;
                 const auto &st = it->second;
@@ -912,26 +908,17 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
         }
     }
 
-    int offset = 0;
-    int table_offset = 0; // 扁平化 block_tables 中前面序列块数之和（策略 1）
     int ok_count = 0;
     for (int s = 0; s < num_sequences; ++s) {
         const int len = seq_lens[s];
-        if (len <= 0) {
-            continue; // 非法长度：本序列失败，不消耗 token 切片
-        }
-        // decode 必须恰好 1 个 token；ABI v3 下同样不消耗切片、仅记本序列
-        // 失败（seq_status 保持 TLLM_SEQ_ERR），不株连 batch。
-        if (!is_prefill[s] && len != 1) continue;
+        const auto [toks, bt, nb] = inputs.take(s, len, is_prefill[s]);
+        if (toks == nullptr) continue;
         const int seq_id = seq_ids[s];
         auto      it = h->sequences.find(seq_id);
         if (it == h->sequences.end() || !it->second.allocated) {
             continue; // 未分配/已释放的 seq_id：本序列失败
         }
         auto &st = it->second;
-
-        const int *toks = input_tokens + offset;
-        offset += len;
 
         bool seq_ok = false;
         try {
@@ -943,19 +930,7 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
             }
             if (h->paged_kv) {
                 // ── 策略 1：分页 KV ──
-                // 先按调用方 num_blocks 推进 table_offset（扁平化布局对齐），
-                // 再做本序列校验——校验失败不再连累后续序列的块表切片。
-                const int *bt = nullptr;
-                int        nb = 0;
-                if (num_blocks != nullptr && block_tables != nullptr) {
-                    nb = num_blocks[s];
-                    if (nb > 0) {
-                        bt = block_tables + table_offset;
-                        table_offset += nb;
-                    }
-                }
-                // 批量路径已处理（成功或调用级失败）的 decode 行：offset 与
-                // table_offset 已按同一规则推进，这里只记状态不再重复执行。
+                // 已批量处理的 decode 行只记状态，输入游标已经推进。
                 if (batch_handled[static_cast<size_t>(s)]) {
                     seq_ok = batch_ok;
                     goto seq_done;
@@ -1178,6 +1153,16 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
     // 全部序列失败时跳过批量后处理（next_tokens 无有效槽位）。
     if (batch_device_postprocess && ok_count > 0) {
         try {
+            // 末端投影读取整个批次，失败槽位可能从未写入或仍有上一步的内容。
+            if (ok_count < num_sequences) {
+                for (int s = 0; s < num_sequences; ++s) {
+                    if (seq_status[s] == TLLM_SEQ_ERR) {
+                        CUDA_CHECK(
+                            cudaMemsetAsync(h->d_batch_hidden.data() + static_cast<size_t>(s) * hidden,
+                                            0, hidden * sizeof(half), h->stream));
+                    }
+                }
+            }
             tiny_llm::finalNormAndComputeLogitsBatch(
                 h->d_batch_hidden.data(), num_sequences, h->weights, h->config,
                 h->d_batch_logits.data(), h->stream, h->d_batch_hidden_perm.data());
@@ -1197,9 +1182,10 @@ int tinyllm_step(TinyLlmHandle *handle, const int *seq_ids, const int *input_tok
     // 见 ffi.h"已声明但未生效的参数"）。block_tables/num_blocks 仅策略 1
     // 在循环内使用，策略 2 忽略。
     (void)positions;
-    (void)block_tables;
-    (void)num_blocks;
     return TLLM_OK;
+} catch (...) {
+    // 共享缓冲区、批量分派或后处理失败无法归属到单行，异常不能跨越 C ABI。
+    return TLLM_ERR;
 }
 
 void tinyllm_free(TinyLlmHandle *handle) {

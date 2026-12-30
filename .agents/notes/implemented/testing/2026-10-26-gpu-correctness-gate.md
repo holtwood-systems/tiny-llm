@@ -8,7 +8,8 @@ Status: implemented
 退出；2026-08-22 的 184/184 快照同样含 9 个门控跳过。第二个模型门控
 （`TLLM_GGUF_TEST_MODEL_2`）虽已写好，但一直没有模型资产，长期处于“就绪但
 未验证”。同时仓库 CI 只有 CPU runner，GPU 用例不可能在托管 CI 执行。缺一个
-可重复、能明确失败的本地门禁。
+可重复、能明确失败的本地门禁。此外，空测试目录能让 CTest 返回 0，
+仅包含禁用项时也可能没有执行记录。按天命名日志会让同日重跑覆盖第一次失败。
 
 ## Decision
 
@@ -16,11 +17,16 @@ Status: implemented
 
 - 强制要求 `TLLM_GGUF_TEST_MODEL` 与 `TLLM_GGUF_TEST_MODEL_2` 同时存在，
   缺任一变量直接失败，不进入“跳过即绿色”的状态；
-- 每次先重新 configure + Release 构建，再运行完整 `ctest`；解析 ctest 的
-  “did not run” 列表，任何 skip 都非零退出；
+- 每次先重新 configure + Release 构建，再运行完整 `ctest`。要求有可解析的
+  正数测试总量，拒绝跳过、禁用、零用例或命令失败。CPU 测试用临时目录和
+  模拟设备命令验证脚本，只能证明判定逻辑；
 - 把日期、commit、被跟踪文件脏计数、GPU/驱动/CUDA、模型大小与 sha256、
-  完整构建与测试输出写入 `docs/performance/results/data/<date>-gpu-gate.log`，
-  落盘前把仓库绝对路径与 `$HOME` 脱敏；`.gitignore` 只放行该证据目录的日志，
+  完整构建与测试输出写入独占创建的带 UTC 时间戳和随机后缀的日志。
+  多卡机器同时保留设备清单和 CUDA 设备限制，不能用第一张卡代指测试设备。
+  默认目录 `docs/performance/results/data/`，可设置 `GPU_GATE_LOG_DIR`
+  保存到工作树外，避免后续性能测量把验证日志算成未提交修改。
+  成功和失败日志均替换仓库绝对路径与 `$HOME`。
+  `.gitignore` 只放行该证据目录的日志，
   避免全局 `*.log` 规则让公开报告链接到未入库文件。
 
 第二个模型选 **SmolLM2-360M-Instruct Q8_0**：官方 GGUF 资产、体积小（369 MiB）、
@@ -44,6 +50,10 @@ runner，托管 runner 无 GPU，加 workflow 只会得到永远排队的死配�
 
 ## Verification
 
+`python3 -m unittest discover -s tests -p test_gpu_gate.py` 使用真实 CTest
+读取临时用例，覆盖同日重跑、空集合、失败、跳过和禁用。单独模拟缺统计
+的零退出码。以下 GPU 记录保留原执行日期和旧文件名。
+
 2026-10-26 在 RTX 3060 Laptop（驱动 610.88、CUDA 12.0.140）执行 gate：
 
 - Qwen2.5-0.5B-Instruct Q4_K_M 与 SmolLM2-360M-Instruct Q8_0 同时加载；
@@ -59,5 +69,5 @@ runner，托管 runner 无 GPU，加 workflow 只会得到永远排队的死配�
 ## Consequences
 
 本地有一条可失败的严格门禁，发布前不再需要人工数 skip；代价是每次运行需要
-两份模型资产（约 838 MiB，均不入仓）和约 4 分钟构建+测试。门禁不改变远端
-CI，也不产生性能或跨架构结论；GPU 机型变化后需重跑并新建日期证据。
+两份模型资产（约 838 MiB，均不入仓）和约 4 分钟构建+测试。CPU CI 只运行
+判定脚本的模拟测试。实际 GPU 门禁不产生性能或跨架构结论，GPU 机型变化后需重跑并新建日期证据。

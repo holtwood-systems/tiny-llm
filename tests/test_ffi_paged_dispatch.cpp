@@ -14,8 +14,8 @@
 //    （|Δprob| ≤ 0.02），翻转不判负、分布被真实破坏则判负；
 //  - decode 喂固定 token（解耦轨迹：单步 argmax 翻转不会污染后续步的可比性）。
 //
-// 其余验证点：策略 2（max_num_blocks == 0）不受开关影响；块表校验失败返回
-// TLLM_ERR 且序列仍可用；TLLM_ATTN_SPLITKV 非法值在 decode 步干净失败。
+// 其余验证点：策略 2（max_num_blocks == 0）不受开关影响；块表校验失败标记
+// TLLM_SEQ_ERR 且序列仍可用；TLLM_ATTN_SPLITKV 非法值在 decode 步干净失败。
 
 #include "tiny_llm/ffi.h"
 
@@ -298,9 +298,9 @@ struct HandleDeleter {
 };
 using HandlePtr = std::unique_ptr<TinyLlmHandle, HandleDeleter>;
 
-HandlePtr loadPaged(const char *path) {
+HandlePtr loadPaged(const char *path, int max_batch = 2) {
     char           err[512] = {0};
-    TinyLlmConfig  cfg = {0, 0, 0, 0, 0, 0, kBlockSize, 2, kMaxBlocks};
+    TinyLlmConfig  cfg = {0, 0, 0, 0, 0, 0, kBlockSize, max_batch, kMaxBlocks};
     TinyLlmHandle *h = tinyllm_load(path, &cfg, err, sizeof(err));
     EXPECT_NE(h, nullptr) << "tinyllm_load failed: " << err;
     return HandlePtr(h);
@@ -634,14 +634,18 @@ TEST_F(FfiPagedDispatchTest, PartialBatchFailureDoesNotCascade) {
     int           seq_lens[] = {kPromptLen, kPromptLen};
     unsigned char pre[] = {1, 1};
     int           next[2] = {-1, -1};
-    // seq0 用满 5 块切片，seq1 只声明 1 块（48 token 需 3 块 → 失败）
-    int nb[2] = {5, 1};
+    // 两个完整的 prompt，seq1 只声明 1 块（48 token 需 3 块 → 失败）。
+    int  nb[2] = {3, 1};
+    auto tokens = prompt;
+    tokens.insert(tokens.end(), prompt.begin(), prompt.end());
+    auto positions = pos0;
+    positions.insert(positions.end(), pos0.begin(), pos0.end());
 
     ASSERT_EQ(tinyllm_allocate_sequence(h.get(), 0, 64), 0);
     ASSERT_EQ(tinyllm_allocate_sequence(h.get(), 1, 64), 0);
 
-    EXPECT_EQ(tinyllm_step(h.get(), seq_ids, prompt.data(), pos0.data(), seq_lens, kBlocks.data(),
-                           nb, pre, 2, next, nullptr, 0, seq_status),
+    EXPECT_EQ(tinyllm_step(h.get(), seq_ids, tokens.data(), positions.data(), seq_lens,
+                           kBlocks.data(), nb, pre, 2, next, nullptr, 0, seq_status),
               0);
     EXPECT_EQ(seq_status[0], TLLM_SEQ_OK);
     EXPECT_EQ(seq_status[1], TLLM_SEQ_ERR);
@@ -670,21 +674,24 @@ TEST_F(FfiPagedDispatchTest, UnallocatedSeqIdFailsOnlyItself) {
     auto h = loadPaged(model_path_.c_str());
     ASSERT_NE(h, nullptr);
 
-    const auto    prompt = promptTokens();
-    const auto    pos0 = promptPositions();
-    int           seq_ids[] = {0, 9}; // 9 从未 allocate
-    int           seq_lens[] = {kPromptLen, kPromptLen};
+    auto          prompt = promptTokens();
+    auto          positions = promptPositions();
+    int           seq_ids[] = {9, 0}; // 9 从未 allocate，错误行放在有效行之前
+    int           seq_lens[] = {1, kPromptLen};
     unsigned char pre[] = {1, 1};
     int           next[2] = {-1, -1};
-    int           nb[2] = {3, 3};
+    int           nb[2] = {1, 3};
+    const int     blocks[] = {-1, 7, 2, 11};
+    prompt.insert(prompt.begin(), kFeedToken);
+    positions.insert(positions.begin(), 0);
 
     ASSERT_EQ(tinyllm_allocate_sequence(h.get(), 0, 64), 0);
-    EXPECT_EQ(tinyllm_step(h.get(), seq_ids, prompt.data(), pos0.data(), seq_lens, kBlocks.data(),
-                           nb, pre, 2, next, nullptr, 0, seq_status),
+    ASSERT_EQ(tinyllm_step(h.get(), seq_ids, prompt.data(), positions.data(), seq_lens, blocks, nb,
+                           pre, 2, next, nullptr, 0, seq_status),
               0);
-    EXPECT_EQ(seq_status[0], TLLM_SEQ_OK);
-    EXPECT_EQ(seq_status[1], TLLM_SEQ_ERR);
-    EXPECT_GE(next[0], 0);
+    EXPECT_EQ(seq_status[0], TLLM_SEQ_ERR);
+    EXPECT_EQ(seq_status[1], TLLM_SEQ_OK);
+    EXPECT_GE(next[1], 0);
     EXPECT_EQ(tinyllm_free_sequence(h.get(), 0), 0);
 }
 
@@ -770,7 +777,7 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeMatchesScalarThroughCAbi) {
             std::vector<int> prompt(prompt_lens[s]);
             std::vector<int> pos(prompt_lens[s]);
             for (int i = 0; i < prompt_lens[s]; ++i) {
-                prompt[i] = (i * 7 + s) % 128;
+                prompt[i] = (i * 7 + s) % kVocab;
                 pos[i] = i;
             }
             int nb = prompt_lens[s] / kBlockSize;
@@ -1027,7 +1034,7 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeFallsBackForUnsupportedCounts) {
 // DEV-14：批量 decode graph 分桶 —— 同一 B 图服务任意行集。
 // 场景：B=4 decode 数步 → 释放 seq1、新分配 seq4（同 B 不同行集/槽位
 // 映射/块表）→ 继续 B=4 → 释放两条降为 B=2。批量路径必须经
-// d_batch_slots device 索引映回而非固化槽位；逐位 oracle 同 DEV-12。
+// device 侧的 slots 数组索引映回而非固化槽位；逐位 oracle 同 DEV-12。
 // ─────────────────────────────────────────────────────────────────
 TEST_F(FfiPagedDispatchTest, BatchDecodeGraphBucketsMatchScalar) {
     EnvGuard bd("TLLM_BATCH_DECODE"), paged("TLLM_PAGED_ATTENTION");
@@ -1048,7 +1055,7 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeGraphBucketsMatchScalar) {
         unsigned char    pre[] = {1};
         std::vector<int> prompt(len), pos(len);
         for (int i = 0; i < len; ++i) {
-            prompt[i] = (i * 7 + seq_id) % 128;
+            prompt[i] = (i * 7 + seq_id) % kVocab;
             pos[i] = i;
         }
         int nb = len / kBlockSize;
@@ -1127,6 +1134,107 @@ TEST_F(FfiPagedDispatchTest, BatchDecodeGraphBucketsMatchScalar) {
     const auto batched = run();
 
     EXPECT_EQ(batched, scalar);
+}
+
+// 总行数变化时，合法 decode 行数可以不变。独立的逐行句柄不能预先把
+// 待测句柄的输出缓冲区撑大，否则无法复现 graph 捕获后地址失效的问题。
+TEST_F(FfiPagedDispatchTest, MixedBatchGrowthMatchesIndependentRows) {
+    EnvGuard graphs("TLLM_FFI_CUDA_GRAPHS"), batch("TLLM_BATCH_DECODE"),
+        paged("TLLM_PAGED_ATTENTION"), split("TLLM_ATTN_SPLITKV");
+    paged.set("direct");
+    split.set("1");
+    graphs.set("0");
+    auto ref = loadPaged(model_path_.c_str(), 10);
+    graphs.set("1");
+    auto h = loadPaged(model_path_.c_str(), 10);
+    ASSERT_NE(ref, nullptr);
+    ASSERT_NE(h, nullptr);
+
+    // 0..7 轮转 decode。8 初始占满一块，故意少给下一块。9 每次重新
+    // prefill 三个 token。10 从未分配，失败行仍占用自己的输入切片。
+    constexpr int       kShort = 8, kFresh = 9, kMissing = 10;
+    std::array<int, 11> pos{};
+
+    auto step = [&](const std::vector<int> &ids, int bad = -1) {
+        const int        n = static_cast<int>(ids.size());
+        std::vector<int> tokens, positions, blocks, lens(n), counts(n), next(n), expected(n);
+        std::vector<unsigned char> prefill(n);
+        batch.set("0");
+        for (int i = 0; i < n; ++i) {
+            const int id = ids[i];
+            prefill[i] = pos[id] == 0 && id != kMissing;
+            lens[i] = 1;
+            if (prefill[i]) {
+                lens[i] = id == kFresh ? 3 : (id == kShort ? kBlockSize : kBlockSize - 1);
+                ASSERT_EQ(tinyllm_allocate_sequence(h.get(), id, 3 * kBlockSize), 0);
+                ASSERT_EQ(tinyllm_allocate_sequence(ref.get(), id, 3 * kBlockSize), 0);
+            }
+            const int end = pos[id] + lens[i];
+            counts[i] = id == bad ? 1 : (end + kBlockSize - 1) / kBlockSize;
+            ASSERT_LE(counts[i], 3);
+            const auto token_start = tokens.size();
+            const auto block_start = blocks.size();
+            for (int b = 0; b < counts[i]; ++b)
+                blocks.push_back((id + 11 * b + 3) % kMaxBlocks);
+            for (int p = pos[id]; p < end; ++p) {
+                tokens.push_back((id + 7 * p) % kVocab);
+                positions.push_back(p);
+            }
+            if (id == bad) continue;
+            int       status = TLLM_SEQ_ERR;
+            const int rc =
+                tinyllm_step(ref.get(), &id, &tokens[token_start], &positions[token_start],
+                             &lens[i], &blocks[block_start], &counts[i], &prefill[i], 1,
+                             &expected[i], nullptr, 0, &status);
+            ASSERT_EQ(rc, 0);
+            ASSERT_EQ(status, TLLM_SEQ_OK);
+            pos[id] = end;
+        }
+        batch.set("1");
+        ASSERT_EQ(tinyllm_step(h.get(), ids.data(), tokens.data(), positions.data(), lens.data(),
+                               blocks.data(), counts.data(), prefill.data(), n, next.data(),
+                               nullptr, 0, seq_status),
+                  0);
+        for (int i = 0; i < n; ++i) {
+            const int id = ids[i];
+            SCOPED_TRACE(::testing::Message() << "row=" << i << " id=" << id << " end=" << pos[id]);
+            ASSERT_EQ(seq_status[i], id == bad ? TLLM_SEQ_ERR : TLLM_SEQ_OK);
+            if (id != bad) EXPECT_EQ(next[i], expected[i]);
+            if (id == kFresh) {
+                ASSERT_EQ(tinyllm_free_sequence(h.get(), id), 0);
+                ASSERT_EQ(tinyllm_free_sequence(ref.get(), id), 0);
+                pos[id] = 0;
+            }
+        }
+    };
+
+    for (int id = 0; id <= kShort; ++id)
+        ASSERT_NO_FATAL_FAILURE(step({id}));
+    ASSERT_NO_FATAL_FAILURE(step({0, 1}));         // 首次捕获 B=2，写入第 16 位
+    ASSERT_NO_FATAL_FAILURE(step({1, kFresh, 0})); // 仍是 B=2，扩容且跨入第二块
+
+    int cursor = 0;
+    for (int n = 1; n <= 8; ++n) {
+        for (int bad : {kMissing, kShort}) {
+            for (int row : {0, (n + 2) / 2, n + 1}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "decode=" << n << " bad=" << bad << " row=" << row);
+                std::vector<int> ids{kFresh};
+                for (int i = 0; i < n; ++i)
+                    ids.push_back(cursor++ % 8);
+                ids.insert(ids.begin() + row, bad);
+                ASSERT_NO_FATAL_FAILURE(step(ids, bad));
+            }
+        }
+    }
+    // 扩容到十行后回到小桶。短表行恢复，直到下一个块边界仍需与逐行句柄一致。
+    ASSERT_NO_FATAL_FAILURE(step({1, 0}));
+    for (int i = 0; i < kBlockSize; ++i)
+        ASSERT_NO_FATAL_FAILURE(step({kShort}));
+    for (int id = 0; id <= kShort; ++id) {
+        EXPECT_EQ(tinyllm_free_sequence(h.get(), id), 0);
+        EXPECT_EQ(tinyllm_free_sequence(ref.get(), id), 0);
+    }
 }
 
 // batch graph 同样不得绕过运行中修改的 attention dispatch env。首个合法

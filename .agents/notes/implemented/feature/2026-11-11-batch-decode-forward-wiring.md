@@ -16,6 +16,9 @@ DEV-10 设计包要求把策略 1 纯 decode 行的层主体 GEMM 从逐序列�
 
 ## Decision
 
+预扫描和逐行执行共用[混批输入分片](../bug-fix/2026-12-29-ffi-row-slices.md)，
+在按序列状态筛选之前切分 token 和块表。
+
 新增 `TransformerLayer::forwardPagedBatch`（transformer.cpp）与
 `TLLM_BATCH_DECODE=1` 候选开关（ffi.cpp），eager、opt-in、不改 C ABI：
 
@@ -30,9 +33,9 @@ DEV-10 设计包要求把策略 1 纯 decode 行的层主体 GEMM 从逐序列�
   prefill/logprobs/策略 2 行行为零变化。B=2 排除系 DEV-13 实测：
   graph 重放单行优于 B=2 eager 批量，graph+batch 在 c2 回退 ~11%；
   {4,8} 时批量相对 graph-scalar 全胜（详见 DEV-13 结果包）。
-- **metadata**：`d_batch_token_in/rope_pos/decode_len`（[8]）+ 扁平
-  `d_batch_block_tables`（8×max_num_blocks，按行 stride）+ `d_batch_work`
-  （[8×hidden]），每步 3 个定长 H2D + 逐行块表上传。
+- **metadata**。当前的 `FfiBatchDecodeBuffers` 一次构造 token、位置、长度、
+  原行号四个八行数组、扁平块表与工作区。每步上传行数据和逐行块表。
+  部分分配失败的处理见 [ABI v3 失败语义](2026-11-09-abi-v3-seq-status-graphs.md)。
 - **Graph**：批量路径 eager，不建不碰 graph；`TLLM_FFI_DEBUG` 下打印实际
   路径（batched N rows / fallback）。
 

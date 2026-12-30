@@ -54,7 +54,7 @@ TLLM_GGUF_TEST_MODEL_2=/path/to/second-model.gguf \
   ./scripts/run-gpu-gate.sh
 ```
 
-脚本会检查两个模型变量，任一测试失败或被跳过都会返回非零状态，并记录环境、commit、模型哈希和完整输出。
+脚本会检查两个模型变量，拒绝空测试集、失败、跳过和禁用项。每次运行单独记录环境、commit、模型哈希和完整输出。可用 `GPU_GATE_LOG_DIR` 指定工作树外的日志目录。复测顺序见[路线图](ROADMAP.md)。
 
 ## 使用和集成
 

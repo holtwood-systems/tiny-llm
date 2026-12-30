@@ -4,6 +4,97 @@
 > 真实模型、真实硬件、可复现数字、有对比基线。
 > 原则：每完成一项，更新 README「项目状态」表，把 ❌ 改成 ✅。
 
+## 下一轮验证（2026-12-30）
+
+已有 [DEV-14 批量 graph 分桶](.agents/notes/implemented/feature/2026-11-11-dev14-batch-decode-graph-buckets.md)。
+本轮优先回答两个问题。混合批次里无效行会不会改变其他行的输出？真实请求里
+有多少行使用了批量路径？下面的待办按执行顺序排列，历史 GPU 记录保留原日期。
+
+### S0 和 S1　先核对测试是否真正执行
+
+- [x] CPU 使用 `python3 -m unittest discover -s tests -p 'test_*.py'`。
+  `tests/test_gpu_gate.py` 验证空集合、跳过、禁用和失败不会通过，同日重跑保留两份日志。
+- [x] 主机输入切片已分离到 `tests/test_ffi_step_input.cpp`。有 GoogleTest
+  头文件与库时可直接运行下面两项测试，无需 CUDA。完整 CMake 构建需重新
+  configure 一次以收集新文件。
+
+```bash
+set -e
+out="$(mktemp -d)"
+c++ -std=c++17 -pthread tests/test_ffi_step_input.cpp -lgtest_main -lgtest -o "$out/ffi-step"
+"$out/ffi-step"
+```
+
+- [x] `tests/test_ffi_paged_dispatch.cpp` 新增 `MixedBatchGrowthMatchesIndependentRows`。
+  参照句柄关闭 graph 和批量，逐行执行。待测句柄先执行两条 decode，随后插入
+  多 token prefill，两条 decode 同时跨块。再覆盖合法行数 1 至 8，首、中、末
+  三种位置分别插入未登记行或块表过短的行。48 组混批后再回到两行，检查
+  短表恢复后的后续 token。模拟重放能检出旧地址和故意交换行的两种错误。
+- [x] CUDA 12.8.93、sm_86、GoogleTest 1.14 构建通过。无设备环境的 CTest
+  收集 288 项，实际通过 127 项、跳过 161 项、失败 0 项。新混批用例被跳过。
+  [输出地址失效](.agents/notes/implemented/bug-fix/2026-11-29-ffi-graph-stale-dispatch.md)与
+  [分配失败恢复](.agents/notes/implemented/feature/2026-11-09-abi-v3-seq-status-graphs.md)
+  另用临时主机模拟验证。临时模拟器没有进入正式测试集。
+- [ ] 真实设备上按下方命令确认新用例完成、扩容后重新捕获并实际提交重放。
+  再用 Compute Sanitizer 的 memcheck、initcheck 复跑该用例，要求零错误。
+  另测整桶计算失败，核对该桶所有行的失败标记。记录已经发生的 KV 写入，
+  不把输入预检失败后的成功重试当作设备写入回滚的证据。
+- [ ] 在获准使用的 CUDA 设备上，使用 Qwen2.5-0.5B-Instruct 与不同 GQA
+  几何的第二模型运行完整门禁。保存各自哈希和实际用例总数，检查新增测试有执行
+  记录。任意失败、缺项或跳过均停在 S1。再用同一次构建的静态库运行相邻仓
+  `paged-serving/ROADMAP.md` 中的策略 1/2 集成回归。
+
+```bash
+set -e
+: "${TLLM_GGUF_TEST_MODEL:?}" "${TLLM_GGUF_TEST_MODEL_2:?}"
+export TLLM_GGUF_TEST_MODEL TLLM_GGUF_TEST_MODEL_2
+unset TLLM_FFI_DEBUG TLLM_BATCH_DECODE TLLM_FFI_CUDA_GRAPHS
+GPU_GATE_LOG_DIR="$(mktemp -d)"
+export GPU_GATE_LOG_DIR
+printf 'GPU gate logs %s\n' "$GPU_GATE_LOG_DIR"
+bash scripts/run-gpu-gate.sh
+```
+
+单独运行下列诊断。正常回退到 eager 也能通过 token 对照，所以必须从日志中
+确认三个桶都出现捕获和重放。B=2 在扩容后至少还要捕获一次。提交重放后
+仍需步末同步和输出校验成功。记录独立于性能数据，禁用或跳过均不通过。
+
+```bash
+set -e
+test_bin="${BUILD_DIR:-$PWD/build}/tiny_llm_tests"
+filter=FfiPagedDispatchTest.MixedBatchGrowthMatchesIndependentRows
+trace="$(mktemp)"
+printf 'S1 trace %s\n' "$trace"
+TLLM_FFI_DEBUG=1 "$test_bin" --gtest_color=no --gtest_filter="$filter" > "$trace" 2>&1
+grep -Fq "[       OK ] $filter " "$trace"
+for b in 2 4 8; do
+  grep -Fq "batch decode graph B=$b captured" "$trace"
+  grep -Fq "batch decode graph B=$b replay submitted" "$trace"
+done
+test "$(grep -Fc 'batch decode graph B=2 captured' "$trace")" -ge 2
+for n in 1 3 5 6 7; do
+  grep -Fq "TLLM_BATCH_DECODE: $n rows -> fallback" "$trace"
+done
+```
+
+### S2 和 S3　测清路径再决定是否扩桶
+
+1. 在 `src/ffi.cpp` 的 `tinyllm_step` 先用 `TLLM_FFI_DEBUG=1` 观察分派。
+   校验依据为预扫描后的合格行数。分页 KV、`logprobs_k == 0`、批量开启时，
+   2、4、8 行尝试批量，其他数量逐行执行。prefill、无效行、连续 KV 和
+   logprobs 请求分开统计。用 `TLLM_BATCH_DECODE=0` 做无批量尝试的对照。
+2. 若现有日志不足以对账，在 handle 内补默认关闭的计数器。每桶记录尝试、
+   成功、失败行数，区分首次直接运行、实际 graph 重放和捕获失败回退。
+   合格行数应等于批量尝试行加逐行处理的合格行。关闭诊断时无新增同步，
+   不改 C ABI。缺少分母时不估计命中率。
+3. 正式对照前取消设置 `TLLM_FFI_DEBUG`。两臂都设 `TLLM_FFI_CUDA_GRAPHS=1`，
+   只切换批量开关。`TLLM_CUDA_GRAPHS` 属于独立引擎。用同一个 Rust 二进制在
+   c1/2/4/8 各重复三次，交换顺序再跑一轮。回归定位时依次关闭批量和 FFI graph，
+   单独保留诊断记录。
+4. 若回退行数多，仍需用同窗口、去重后的关键路径时间估算可省比例。若该比例
+   小于同配置重复波动，保留现有桶。只有占比足够且重复结果稳定，再提分组试验，
+   验收时覆盖乱序、尾行和块表隔离。任何 token 差异都先回到原路径。
+
 ## 阶段 0：诚实基线（已完成）
 
 - [x] 清理文档中无法复现的性能数字与不存在的配置项
@@ -89,9 +180,8 @@
 - [x] Ragged RoPE 位置前置原语：内部 CUDA API 可接收 `[num_tokens]` device 绝对位置数组，
       非连续、非单调位置与 CPU half-split RoPE 参考逐元素对照通过；它没有改变 C ABI，也尚未
       接入 FFI 的 Transformer layer forward。
-- [ ] 融合 batch compute：当前 Transformer layer forward 仍逐序列执行；需建立 ragged
-      batch workspace 与逐 token oracle，并逐层批量化 layer compute，不能把已完成的末端
-      输出阶段批量化称为 fused batch。
+- [x] 分页 KV 的合格 decode 行已有 2、4、8 行批量 Transformer 前向与 graph 分桶。
+- [ ] 其他行数和 ragged prefill 的进一步批量化按 S2、S3 的数据决定。
 
 > **状态**：**active**。`phase-2-e` tag 记录 2026-08 面试就绪快照；其后的开发（正确性修复与功能打磨）在 CHANGELOG 中延续记录，未勾选项保留在「不做什么」清单供恢复开发时逐项评估。
 
